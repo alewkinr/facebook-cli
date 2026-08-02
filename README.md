@@ -127,7 +127,7 @@ bun test --watch
 bun test src/lib/browser.test.ts
 ```
 
-**Note:** Tests that require Facebook credentials will be skipped if credentials are not configured in `.env`.
+**Note:** The full suite includes live Facebook E2E tests and requires `FACEBOOK_EMAIL`, `FACEBOOK_PASSWORD`, network access, Playwright Chromium, and a writable `FACEBOOK_SESSION_DIR`. Only tests with an explicit credential guard skip automatically when credentials are absent.
 
 ## Anti-Detection Measures
 
@@ -171,7 +171,7 @@ bun run build
 ## Security Notes
 
 - Credentials are stored in `.env` (do not commit this file)
-- Session cookies are stored in `~/.config/facebook-cli/sessions/`
+- Session cookies are stored in `~/.config/facebook-cli/sessions/` with owner-only directory and file permissions on POSIX systems
 - No credential logging or exposure in output
 
 ## Disclaimer

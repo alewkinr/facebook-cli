@@ -206,14 +206,7 @@ describe('E2E: Command Output Validation', () => {
   test('search should complete without hanging', async () => {
     logger.info('E2E: Testing Marketplace search completion...');
 
-    const result = await Promise.allSettled([
-      $`bun run src/index.ts search --query "book" --limit 1`.quiet(),
-    ]);
-
-    if (result[0].status === 'fulfilled') {
-      logger.info('Marketplace search completed successfully');
-    } else {
-      logger.warn(`Marketplace search failed: ${result[0].reason}`);
-    }
+    await $`bun run src/index.ts search --query "book" --limit 1`.quiet();
+    logger.info('Marketplace search completed successfully');
   }, 120000);
 });

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'fs';
+import { chmodSync, mkdirSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
@@ -26,10 +26,9 @@ export const config = {
   },
 };
 
-export function ensureSessionDir(): void {
-  if (!existsSync(config.facebook.sessionDir)) {
-    mkdirSync(config.facebook.sessionDir, { recursive: true });
-  }
+export function ensureSessionDir(sessionDir = config.facebook.sessionDir): void {
+  mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+  chmodSync(sessionDir, 0o700);
 }
 
 export function getSessionPath(): string {

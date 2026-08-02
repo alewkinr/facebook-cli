@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page, type Cookie } from 'playwright';
 import { config, ensureSessionDir, getSessionPath } from '../config';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'fs';
 import { randomDelay } from './utils';
 import logger from './logger';
 
@@ -58,7 +58,11 @@ export class BrowserManager {
     
     try {
       const cookies = await this.page.context().cookies();
-      writeFileSync(sessionPath, JSON.stringify(cookies, null, 2));
+      writeFileSync(sessionPath, JSON.stringify(cookies, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600,
+      });
+      chmodSync(sessionPath, 0o600);
     } catch (error) {
         logger.error(error, 'Failed to save cookies');
     }

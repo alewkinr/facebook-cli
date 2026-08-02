@@ -102,9 +102,9 @@ interface Listing {
 
 ## Command Specifications
 
-### marketplace search
+### search
 ```bash
-facebook-cli marketplace search "query" \
+facebook-cli search --query "query" \
   --location "City, State" \
   --radius 20 \
   --min-price 0 \
@@ -114,9 +114,9 @@ facebook-cli marketplace search "query" \
   --format json
 ```
 
-### marketplace listing
+### listing
 ```bash
-facebook-cli marketplace listing <listing-id> --format markdown
+facebook-cli listing --id <listing-id> --format markdown
 ```
 
 ## Testing Strategy

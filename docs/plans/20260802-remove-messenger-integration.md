@@ -40,7 +40,7 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - [x] Replace the mixed search/list completion test with a Marketplace-only search completion test, removing all Messenger command invocations and labels.
 - [x] Preserve existing Marketplace search, listing-detail, validation, and output-format E2E cases.
 - [x] Run `rtk bun test src/index.test.ts`; it passes.
-- [x] With runtime-injected credentials and network access, run `rtk bun test`; skipped completion because credentials/network were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run was executed but had environment-only failures.
+- [ ] With runtime-injected credentials and network access, run `rtk bun test`; pending because credentials/network were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run was executed but had environment-only failures.
 - [x] Run `rtk bun run typecheck`; it passes before Task 2.
 
 ### Task 2: Delete Messenger internals and shared artifacts
@@ -60,7 +60,7 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - [x] Remove `toMarkdownMessages` and `toMarkdownConversations` from `src/lib/utils.ts`.
 - [x] Remove the deleted formatter imports, fixtures, and test suites from `src/lib/utils.test.ts`, preserving Marketplace formatter, date, and delay coverage.
 - [x] Run `rtk bun test src/lib/utils.test.ts src/index.test.ts`; it passes.
-- [x] With runtime-injected credentials and network access, run `rtk bun test`; skipped because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
+- [ ] With runtime-injected credentials and network access, run `rtk bun test`; pending because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
 - [x] Run `rtk bun run typecheck`; it passes.
 
 ### Task 3: Remove Messenger metadata and documentation
@@ -82,7 +82,7 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - [x] Update `AGENTS.md` overview, commands, environment variables, examples, architecture, and file structure for the Marketplace-only CLI.
 - [x] Correct retained `AGENTS.md` examples to use the actual top-level syntax: `facebook-cli search --query ...` and `facebook-cli listing --id ...`.
 - [x] Run a case-insensitive `rtk rg` scan excluding `.git/**`, `.ralphex/**`, and `docs/plans/**` for `Messenger`, `FACEBOOK_PIN`, deleted file paths, Messenger-only export names, and `(?:facebook-cli|src/index\.ts)\s+(?:list|read|send)(?:\s|$)`; resolve every match.
-- [x] With runtime-injected credentials and network access, run `rtk bun test`; skipped because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
+- [ ] With runtime-injected credentials and network access, run `rtk bun test`; pending because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
 - [x] Run `rtk bun run typecheck`; it passes.
 
 ### Task 4: Verify acceptance criteria
@@ -91,8 +91,8 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 
 - Verify: entire repository
 
-- [x] Run `rtk bun test`; skipped - runtime Facebook credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 21 passes and 8 environment-only failures.
-- [x] Run `rtk bun test --coverage`; skipped - the same credential and session-directory constraints produced 47.86% line and 32.96% function coverage, so the 80% threshold could not be evaluated against the required live suite.
+- [ ] Run `rtk bun test`; pending - the review run used a writable temporary session directory, but runtime Facebook credentials were unavailable and the managed Playwright download lacked its browser framework payload; 25 tests passed and 10 environment-only tests failed.
+- [ ] Run `rtk bun test --coverage`; pending - the same credential and browser-runtime constraints produced 56.62% line and 48.32% function coverage, so the 80% threshold could not be evaluated against the required live suite.
 - [x] Run `rtk bun run typecheck`; it passes without references to deleted Messenger exports or files.
 - [x] Run `rtk bun run lint`; it exits successfully using the configured lint script.
 - [x] Run `rtk bun run build`; it produces the CLI bundle successfully.
