@@ -1,5 +1,5 @@
 import { chromium, type Browser, type Page, type Cookie } from 'playwright';
-import { config, ensureSessionDir, getSessionPath } from '../config';
+import { config, ensureSessionDir, getSessionPath, removeExtendedAcl } from '../config';
 import { randomUUID } from 'crypto';
 import {
   closeSync,
@@ -61,6 +61,7 @@ function readCookieFile(sessionPath: string): string | null {
 
   try {
     assertOwnedRegularFile(fileDescriptor);
+    removeExtendedAcl(sessionPath);
 
     if ((fstatSync(fileDescriptor).mode & 0o077) !== 0) {
       fchmodSync(fileDescriptor, 0o600);
@@ -95,6 +96,7 @@ function writeCookieFile(sessionPath: string, cookiesData: string): void {
       0o600,
     );
     assertOwnedRegularFile(fileDescriptor);
+    removeExtendedAcl(temporaryPath);
     writeFileSync(fileDescriptor, cookiesData, 'utf-8');
     fchmodSync(fileDescriptor, 0o600);
     fsyncSync(fileDescriptor);

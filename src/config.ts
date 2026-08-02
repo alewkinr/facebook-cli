@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process';
 import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
@@ -26,6 +27,22 @@ export const config = {
   },
 };
 
+export function removeExtendedAcl(path: string, platform = process.platform): void {
+  if (platform !== 'darwin') return;
+
+  const result = spawnSync('/bin/chmod', ['-N', path], { encoding: 'utf-8' });
+  if (result.error) {
+    throw new Error(`Failed to remove extended access controls from Facebook session storage: ${result.error.message}`);
+  }
+
+  if (result.status !== 0) {
+    const detail = result.stderr.trim();
+    throw new Error(
+      `Failed to remove extended access controls from Facebook session storage${detail ? `: ${detail}` : ''}`,
+    );
+  }
+}
+
 export function ensureSessionDir(
   sessionDir = config.facebook.sessionDir,
   platform = process.platform,
@@ -47,6 +64,8 @@ export function ensureSessionDir(
   if (typeof process.getuid === 'function' && sessionDirStats.uid !== process.getuid()) {
     throw new Error('Facebook session storage must be owned by the current user');
   }
+
+  removeExtendedAcl(resolvedSessionDir, platform);
 
   if ((sessionDirStats.mode & 0o077) !== 0) {
     chmodSync(resolvedSessionDir, 0o700);

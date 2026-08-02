@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'child_process';
 import {
   chmodSync,
   mkdirSync,
@@ -18,6 +19,18 @@ import { BrowserManager } from './browser';
 
 const originalSessionDir = config.facebook.sessionDir;
 const temporaryRoots: string[] = [];
+const testOnDarwin = process.platform === 'darwin' ? test : test.skip;
+
+function addAcl(path: string, entry: string): void {
+  const result = spawnSync('/bin/chmod', ['+a', entry, path], { encoding: 'utf-8' });
+  expect(result.status, result.stderr).toBe(0);
+}
+
+function readAcl(path: string): string {
+  const result = spawnSync('/bin/ls', ['-lde', path], { encoding: 'utf-8' });
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout;
+}
 
 afterEach(() => {
   config.facebook.sessionDir = originalSessionDir;
@@ -56,6 +69,63 @@ describe('BrowserManager session storage', () => {
     expect(loadedCookies).toEqual([]);
     expect(statSync(sessionDir).mode & 0o777).toBe(0o700);
     expect(statSync(sessionPath).mode & 0o777).toBe(0o600);
+  });
+
+  testOnDarwin('removes extended ACLs before loading cookies', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'facebook-cli-browser-'));
+    temporaryRoots.push(root);
+    const sessionDir = join(root, 'sessions');
+    const sessionPath = join(sessionDir, 'cookies.json');
+    mkdirSync(sessionDir, { mode: 0o700 });
+    writeFileSync(sessionPath, '[]', { mode: 0o600 });
+    addAcl(sessionDir, 'everyone allow read,search,file_inherit,directory_inherit');
+    addAcl(sessionPath, 'everyone allow read');
+    config.facebook.sessionDir = sessionDir;
+
+    let loadedCookies: unknown;
+    const manager = new BrowserManager();
+    Object.assign(manager, {
+      page: {
+        context: () => ({
+          addCookies: async (cookies: unknown) => {
+            loadedCookies = cookies;
+          },
+        }),
+      },
+    });
+
+    await manager.loadCookies();
+
+    expect(loadedCookies).toEqual([]);
+    expect(readAcl(sessionDir)).not.toContain(' allow ');
+    expect(readAcl(sessionPath)).not.toContain(' allow ');
+  });
+
+  testOnDarwin('removes inheritable ACLs before saving cookies', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'facebook-cli-browser-'));
+    temporaryRoots.push(root);
+    const sessionDir = join(root, 'sessions');
+    const sessionPath = join(sessionDir, 'cookies.json');
+    mkdirSync(sessionDir, { mode: 0o700 });
+    addAcl(
+      sessionDir,
+      'everyone allow read,search,add_file,file_inherit,directory_inherit',
+    );
+    config.facebook.sessionDir = sessionDir;
+
+    const manager = new BrowserManager();
+    Object.assign(manager, {
+      page: {
+        context: () => ({
+          cookies: async () => [{ name: 'session', value: 'secret' }],
+        }),
+      },
+    });
+
+    await manager.saveCookies();
+
+    expect(readAcl(sessionDir)).not.toContain(' allow ');
+    expect(readAcl(sessionPath)).not.toContain(' allow ');
   });
 
   test('does not throw when session storage cannot be secured', async () => {
