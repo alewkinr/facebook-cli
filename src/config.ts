@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from 'fs';
+import { chmodSync, lstatSync, mkdirSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
@@ -28,7 +28,23 @@ export const config = {
 
 export function ensureSessionDir(sessionDir = config.facebook.sessionDir): void {
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  chmodSync(sessionDir, 0o700);
+
+  const sessionDirStats = lstatSync(sessionDir);
+  if (sessionDirStats.isSymbolicLink() || !sessionDirStats.isDirectory()) {
+    throw new Error('Facebook session storage must be a directory, not a symbolic link');
+  }
+
+  if (typeof process.getuid === 'function' && sessionDirStats.uid !== process.getuid()) {
+    throw new Error('Facebook session storage must be owned by the current user');
+  }
+
+  if ((sessionDirStats.mode & 0o077) !== 0) {
+    chmodSync(sessionDir, 0o700);
+
+    if ((lstatSync(sessionDir).mode & 0o077) !== 0) {
+      throw new Error('Facebook session storage must not be accessible by other users');
+    }
+  }
 }
 
 export function getSessionPath(): string {

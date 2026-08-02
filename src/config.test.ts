@@ -34,4 +34,16 @@ describe('session storage', () => {
 
     expect(statSync(sessionDir).mode & 0o777).toBe(0o700);
   });
+
+  test('does not chmod an existing owner-only session directory', () => {
+    const root = mkdtempSync(join(tmpdir(), 'facebook-cli-config-'));
+    temporaryRoots.push(root);
+    const sessionDir = join(root, 'sessions');
+    mkdirSync(sessionDir, { mode: 0o500 });
+    chmodSync(sessionDir, 0o500);
+
+    ensureSessionDir(sessionDir);
+
+    expect(statSync(sessionDir).mode & 0o777).toBe(0o500);
+  });
 });
