@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync } from 'fs';
+import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
@@ -26,12 +26,13 @@ export const config = {
   },
 };
 
-export function ensureSessionDir(sessionDir = config.facebook.sessionDir): void {
+export function ensureSessionDir(sessionDir = config.facebook.sessionDir): string {
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
 
-  const sessionDirStats = lstatSync(sessionDir);
-  if (sessionDirStats.isSymbolicLink() || !sessionDirStats.isDirectory()) {
-    throw new Error('Facebook session storage must be a directory, not a symbolic link');
+  const resolvedSessionDir = realpathSync(sessionDir);
+  const sessionDirStats = lstatSync(resolvedSessionDir);
+  if (!sessionDirStats.isDirectory()) {
+    throw new Error('Facebook session storage must be a directory');
   }
 
   if (typeof process.getuid === 'function' && sessionDirStats.uid !== process.getuid()) {
@@ -39,16 +40,18 @@ export function ensureSessionDir(sessionDir = config.facebook.sessionDir): void 
   }
 
   if ((sessionDirStats.mode & 0o077) !== 0) {
-    chmodSync(sessionDir, 0o700);
+    chmodSync(resolvedSessionDir, 0o700);
 
-    if ((lstatSync(sessionDir).mode & 0o077) !== 0) {
+    if ((lstatSync(resolvedSessionDir).mode & 0o077) !== 0) {
       throw new Error('Facebook session storage must not be accessible by other users');
     }
   }
+
+  return resolvedSessionDir;
 }
 
-export function getSessionPath(): string {
-  return join(config.facebook.sessionDir, 'cookies.json');
+export function getSessionPath(sessionDir = config.facebook.sessionDir): string {
+  return join(sessionDir, 'cookies.json');
 }
 
 export function validateConfig(): void {

@@ -152,8 +152,8 @@ export class BrowserManager {
     if (!this.page) return;
 
     try {
-      ensureSessionDir();
-      const cookiesData = readCookieFile(getSessionPath());
+      const sessionDir = ensureSessionDir();
+      const cookiesData = readCookieFile(getSessionPath(sessionDir));
       if (cookiesData === null) return;
 
       const cookies: Cookie[] = JSON.parse(cookiesData);
@@ -167,8 +167,8 @@ export class BrowserManager {
     if (!this.page) return;
 
     try {
-      ensureSessionDir();
-      const sessionPath = getSessionPath();
+      const sessionDir = ensureSessionDir();
+      const sessionPath = getSessionPath(sessionDir);
       const cookies = await this.page.context().cookies();
       writeCookieFile(sessionPath, JSON.stringify(cookies, null, 2));
     } catch (error) {

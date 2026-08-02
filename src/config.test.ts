@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { ensureSessionDir } from './config';
@@ -45,5 +54,20 @@ describe('session storage', () => {
     ensureSessionDir(sessionDir);
 
     expect(statSync(sessionDir).mode & 0o777).toBe(0o500);
+  });
+
+  test('supports a symbolic link to an owner-only session directory', () => {
+    const root = mkdtempSync(join(tmpdir(), 'facebook-cli-config-'));
+    temporaryRoots.push(root);
+    const sessionDir = join(root, 'sessions');
+    const linkedSessionDir = join(root, 'linked-sessions');
+    mkdirSync(sessionDir, { mode: 0o700 });
+    symlinkSync(sessionDir, linkedSessionDir);
+
+    const resolvedSessionDir = ensureSessionDir(linkedSessionDir);
+
+    expect(resolvedSessionDir).toBe(realpathSync(sessionDir));
+    expect(lstatSync(linkedSessionDir).isSymbolicLink()).toBe(true);
+    expect(statSync(sessionDir).mode & 0o777).toBe(0o700);
   });
 });

@@ -136,6 +136,40 @@ describe('BrowserManager session storage', () => {
     expect(lstatSync(sessionPath).isSymbolicLink()).toBe(true);
   });
 
+  test('loads and saves cookies through a symbolic-link session directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'facebook-cli-browser-'));
+    temporaryRoots.push(root);
+    const sessionDir = join(root, 'sessions');
+    const linkedSessionDir = join(root, 'linked-sessions');
+    const sessionPath = join(sessionDir, 'cookies.json');
+    mkdirSync(sessionDir, { mode: 0o700 });
+    symlinkSync(sessionDir, linkedSessionDir);
+    writeFileSync(sessionPath, '[{"name":"session","value":"old"}]', { mode: 0o600 });
+    config.facebook.sessionDir = linkedSessionDir;
+
+    let loadedCookies: unknown;
+    const freshCookies = [{ name: 'session', value: 'fresh' }];
+    const manager = new BrowserManager();
+    Object.assign(manager, {
+      page: {
+        context: () => ({
+          addCookies: async (cookies: unknown) => {
+            loadedCookies = cookies;
+          },
+          cookies: async () => freshCookies,
+        }),
+      },
+    });
+
+    await manager.loadCookies();
+    await manager.saveCookies();
+
+    expect(loadedCookies).toEqual([{ name: 'session', value: 'old' }]);
+    expect(JSON.parse(readFileSync(sessionPath, 'utf-8'))).toEqual(freshCookies);
+    expect(lstatSync(linkedSessionDir).isSymbolicLink()).toBe(true);
+    expect(statSync(sessionPath).mode & 0o777).toBe(0o600);
+  });
+
   test('atomically replaces an existing cookie file with owner-only permissions', async () => {
     const root = mkdtempSync(join(tmpdir(), 'facebook-cli-browser-'));
     temporaryRoots.push(root);
