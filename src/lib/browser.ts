@@ -41,6 +41,8 @@ export class BrowserManager {
     const sessionPath = getSessionPath();
     if (existsSync(sessionPath)) {
       try {
+        ensureSessionDir();
+        chmodSync(sessionPath, 0o600);
         const cookiesData = readFileSync(sessionPath, 'utf-8');
         const cookies: Cookie[] = JSON.parse(cookiesData);
         await this.page.context().addCookies(cookies);
@@ -52,11 +54,10 @@ export class BrowserManager {
 
   async saveCookies(): Promise<void> {
     if (!this.page) return;
-    
-    ensureSessionDir();
-    const sessionPath = getSessionPath();
-    
+
     try {
+      ensureSessionDir();
+      const sessionPath = getSessionPath();
       const cookies = await this.page.context().cookies();
       writeFileSync(sessionPath, JSON.stringify(cookies, null, 2), {
         encoding: 'utf-8',
