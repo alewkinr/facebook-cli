@@ -17,33 +17,6 @@ export interface Listing {
   condition?: string;
 }
 
-export interface Conversation {
-  id: string;
-  participants: {
-    id: string;
-    name: string;
-  }[];
-  lastMessage?: {
-    text: string;
-    timestamp: Date;
-    senderId: string;
-  };
-  unreadCount: number;
-}
-
-export interface Message {
-  id: string;
-  conversationId: string;
-  senderId: string;
-  senderName: string;
-  text: string;
-  timestamp: Date;
-  attachments?: {
-    type: 'image' | 'file';
-    url: string;
-  }[];
-}
-
 export interface SearchOptions {
   query: string;
   location?: string;
@@ -51,10 +24,6 @@ export interface SearchOptions {
   minPrice?: number;
   maxPrice?: number;
   category?: string;
-  limit?: number;
-}
-
-export interface MessageOptions {
   limit?: number;
 }
 
