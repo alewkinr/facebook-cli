@@ -26,7 +26,16 @@ export const config = {
   },
 };
 
-export function ensureSessionDir(sessionDir = config.facebook.sessionDir): string {
+export function ensureSessionDir(
+  sessionDir = config.facebook.sessionDir,
+  platform = process.platform,
+): string {
+  if (platform === 'win32') {
+    throw new Error(
+      'Secure Facebook session storage is not supported on Windows; cookie persistence is disabled',
+    );
+  }
+
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
 
   const resolvedSessionDir = realpathSync(sessionDir);

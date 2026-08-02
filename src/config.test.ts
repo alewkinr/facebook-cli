@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -22,6 +23,17 @@ afterEach(() => {
 });
 
 describe('session storage', () => {
+  test('does not create persistent session storage on Windows', () => {
+    const root = mkdtempSync(join(tmpdir(), 'facebook-cli-config-'));
+    temporaryRoots.push(root);
+    const sessionDir = join(root, 'sessions');
+
+    expect(() => ensureSessionDir(sessionDir, 'win32')).toThrow(
+      'Secure Facebook session storage is not supported on Windows; cookie persistence is disabled',
+    );
+    expect(existsSync(sessionDir)).toBe(false);
+  });
+
   test('creates the session directory with owner-only permissions', () => {
     const root = mkdtempSync(join(tmpdir(), 'facebook-cli-config-'));
     temporaryRoots.push(root);

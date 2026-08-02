@@ -171,7 +171,7 @@ bun run build
 ## Security Notes
 
 - Credentials are stored in `.env` (do not commit this file)
-- Session cookies are stored in `~/.config/facebook-cli/sessions/` with owner-only directory and file permissions on POSIX systems
+- On POSIX systems, session cookies are stored in `~/.config/facebook-cli/sessions/` with owner-only directory and file permissions. Cookie persistence is disabled on Windows because its filesystem permission model cannot provide these guarantees through the Node/Bun APIs used here.
 - No credential logging or exposure in output
 
 ## Disclaimer
