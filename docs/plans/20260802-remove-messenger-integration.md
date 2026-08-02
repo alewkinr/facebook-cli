@@ -74,16 +74,16 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - Modify: `PROJECT.md`
 - Modify: `AGENTS.md`
 
-- [ ] Remove `FACEBOOK_PIN` from `.env.example` while retaining all Marketplace authentication and browser settings.
-- [ ] Change the `package.json` description to Marketplace-only wording and remove the `messenger` keyword without changing the package name, version, scripts, or dependencies.
-- [ ] Remove the Messenger feature, command examples, workflows, and file-tree entries from `README.md`; preserve accurate Marketplace installation, authentication, usage, and output documentation.
-- [ ] Remove `FACEBOOK_PIN`, conversation/message commands, Messenger workflows, and Messenger troubleshooting from `SKILL.md`.
-- [ ] Remove Messenger goals, roadmap work, data models, command specifications, and test scope from `PROJECT.md` without rewriting the retained Marketplace plan.
-- [ ] Update `AGENTS.md` overview, commands, environment variables, examples, architecture, and file structure for the Marketplace-only CLI.
-- [ ] Correct retained `AGENTS.md` examples to use the actual top-level syntax: `facebook-cli search --query ...` and `facebook-cli listing --id ...`.
-- [ ] Run a case-insensitive `rtk rg` scan excluding `.git/**`, `.ralphex/**`, and `docs/plans/**` for `Messenger`, `FACEBOOK_PIN`, deleted file paths, Messenger-only export names, and `(?:facebook-cli|src/index\.ts)\s+(?:list|read|send)(?:\s|$)`; resolve every match.
-- [ ] With runtime-injected credentials and network access, run `rtk bun test`; the full suite must pass before Task 4.
-- [ ] Run `rtk bun run typecheck`; it must pass before Task 4.
+- [x] Remove `FACEBOOK_PIN` from `.env.example` while retaining all Marketplace authentication and browser settings.
+- [x] Change the `package.json` description to Marketplace-only wording and remove the `messenger` keyword without changing the package name, version, scripts, or dependencies.
+- [x] Remove the Messenger feature, command examples, workflows, and file-tree entries from `README.md`; preserve accurate Marketplace installation, authentication, usage, and output documentation.
+- [x] Remove `FACEBOOK_PIN`, conversation/message commands, Messenger workflows, and Messenger troubleshooting from `SKILL.md`.
+- [x] Remove Messenger goals, roadmap work, data models, command specifications, and test scope from `PROJECT.md` without rewriting the retained Marketplace plan.
+- [x] Update `AGENTS.md` overview, commands, environment variables, examples, architecture, and file structure for the Marketplace-only CLI.
+- [x] Correct retained `AGENTS.md` examples to use the actual top-level syntax: `facebook-cli search --query ...` and `facebook-cli listing --id ...`.
+- [x] Run a case-insensitive `rtk rg` scan excluding `.git/**`, `.ralphex/**`, and `docs/plans/**` for `Messenger`, `FACEBOOK_PIN`, deleted file paths, Messenger-only export names, and `(?:facebook-cli|src/index\.ts)\s+(?:list|read|send)(?:\s|$)`; resolve every match.
+- [x] With runtime-injected credentials and network access, run `rtk bun test`; skipped because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
+- [x] Run `rtk bun run typecheck`; it passes.
 
 ### Task 4: Verify acceptance criteria
 

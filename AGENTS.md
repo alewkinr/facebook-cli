@@ -1,7 +1,7 @@
 # Facebook CLI - Agent Context
 
 ## Project Overview
-A headless CLI tool built with Bun for exploring Facebook Marketplace and interacting with users via Messenger using browser automation (Playwright).
+A headless CLI tool built with Bun for exploring Facebook Marketplace using browser automation (Playwright).
 
 ## Technology Stack
 - **Runtime**: Bun (latest)
@@ -15,7 +15,7 @@ A headless CLI tool built with Bun for exploring Facebook Marketplace and intera
 
 ### Commands
 ```
-facebook-cli marketplace search <query> [options]
+facebook-cli search --query <query> [options]
   --location, -l    Location string (e.g., "San Francisco, CA")
   --radius, -r      Search radius in miles (default: 20)
   --min-price       Minimum price
@@ -24,17 +24,7 @@ facebook-cli marketplace search <query> [options]
   --limit           Maximum results (default: 20)
   --format          Output format: json | markdown (default: json)
 
-facebook-cli marketplace listing <id>
-  --format          Output format: json | markdown
-
-facebook-cli messages list
-  --limit           Maximum conversations (default: 20)
-  --format          Output format: json | markdown
-
-facebook-cli messages send <user-id> <message>
-
-facebook-cli messages read <conversation-id>
-  --limit           Maximum messages (default: 50)
+facebook-cli listing --id <id>
   --format          Output format: json | markdown
 ```
 
@@ -64,7 +54,7 @@ FACEBOOK_SLOW_MO=        # Slow motion delay in ms for debugging (default: 0)
 All commands support a `--headed` flag to show the browser window:
 ```bash
 facebook-cli search --query "laptop" --headed
-facebook-cli send --user-id 123 --message "Hello" --headed
+facebook-cli listing --id 123 --headed
 ```
 
 ## Code Conventions
@@ -97,12 +87,10 @@ Human-readable format optimized for LLM consumption with clear headers and struc
 src/
   commands/
     marketplace.ts      # Marketplace commands
-    messages.ts         # Messenger commands
   lib/
     browser.ts          # Playwright browser manager
     auth.ts             # Authentication & session handling
     marketplace.ts      # Marketplace scraping logic
-    messenger.ts        # Messenger automation
     utils.ts            # Utility functions
   types/
     index.ts            # TypeScript type definitions

@@ -1,12 +1,11 @@
 # Facebook CLI
 
-A headless CLI tool for exploring Facebook Marketplace and interacting with users via Messenger using browser automation (Playwright).
+A headless CLI tool for exploring Facebook Marketplace using browser automation (Playwright).
 
 ## Features
 
 - **Marketplace Search**: Search for listings by keyword, location, price range, and category
 - **Listing Details**: Get detailed information about specific listings
-- **Messenger Integration**: List conversations, read messages, and send messages
 - **Automatic Authentication**: Uses credentials from `.env` file, maintains sessions
 - **Headless Operation**: Runs entirely in background, no browser window shown
 - **LLM-Ready Output**: Supports JSON and Markdown output formats
@@ -66,23 +65,6 @@ bun run src/index.ts search --query "car" --headed
 **Get listing details:**
 ```bash
 bun run src/index.ts listing --id 1234567890 --format markdown
-```
-
-### Messenger Commands
-
-**List conversations:**
-```bash
-bun run src/index.ts list --limit 20 --format json
-```
-
-**Read conversation messages:**
-```bash
-bun run src/index.ts read --conversation-id 1234567890 --limit 50
-```
-
-**Send a message:**
-```bash
-bun run src/index.ts send --user-id 1234567890 --message "Is this still available?"
 ```
 
 ## Configuration
@@ -162,12 +144,10 @@ The CLI includes several measures to avoid detection:
 src/
   commands/
     marketplace.ts    # Marketplace commands
-    messages.ts       # Messenger commands
   lib/
     browser.ts        # Playwright browser manager
     auth.ts           # Authentication & session handling
     marketplace.ts    # Marketplace scraping logic
-    messenger.ts      # Messenger automation
     utils.ts          # Utility functions
   types/
     index.ts          # TypeScript type definitions
