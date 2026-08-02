@@ -160,73 +160,6 @@ describe('E2E: Listing Details', () => {
   }, 120000);
 });
 
-describe('E2E: Messenger Operations', () => {
-  test('should list conversations', async () => {
-    logger.info('E2E: Listing conversations...');
-    
-    const result = await $`bun run src/index.ts list --limit 10 --format json`.text();
-    
-    const data = parseJSONOutput(result);
-    expect(data).toHaveProperty('conversations');
-    expect(Array.isArray(data.conversations)).toBe(true);
-    
-    if (data.conversations.length > 0) {
-      const conversation = data.conversations[0];
-      
-      expect(conversation).toHaveProperty('id');
-      expect(conversation).toHaveProperty('participants');
-      expect(Array.isArray(conversation.participants)).toBe(true);
-      expect(conversation.participants[0]).toHaveProperty('name');
-      
-      if (conversation.lastMessage) {
-        expect(conversation.lastMessage).toHaveProperty('text');
-        expect(conversation.lastMessage).toHaveProperty('timestamp');
-      }
-      
-      logger.info(`Found ${data.conversations.length} conversations`);
-      logger.info(`First conversation with: ${conversation.participants[0]?.name}`);
-    } else {
-      logger.warn('No conversations found');
-    }
-  }, 120000);
-
-  test('should read messages from a conversation', async () => {
-    logger.info('E2E: Reading conversation messages...');
-    
-    const listResult = await $`bun run src/index.ts list --limit 1 --format json`.text();
-    const listData = parseJSONOutput(listResult);
-    
-    if (listData.conversations.length === 0) {
-      logger.warn('No conversations to read');
-      return;
-    }
-    
-    const conversationId = listData.conversations[0].id;
-    logger.info(`Reading messages for conversation: ${conversationId}`);
-    
-    const result = await $`bun run src/index.ts read --conversation-id ${conversationId} --limit 20 --format json`.text();
-
-    const data = parseJSONOutput(result);
-    expect(data).toHaveProperty('messages');
-    expect(Array.isArray(data.messages)).toBe(true);
-    
-    if (data.messages.length > 0) {
-      const message = data.messages[0];
-      
-      expect(message).toHaveProperty('id');
-      expect(message).toHaveProperty('senderId');
-      expect(message).toHaveProperty('senderName');
-      expect(message).toHaveProperty('text');
-      expect(message).toHaveProperty('timestamp');
-      
-      logger.info(`Read ${data.messages.length} messages`);
-      logger.info(`Latest from ${message.senderName}: "${message.text.substring(0, 50)}..."`);
-    } else {
-      logger.warn('No messages in conversation');
-    }
-  }, 120000);
-});
-
 describe('E2E: Error Handling', () => {
   test('should handle invalid listing ID gracefully', async () => {
     logger.info('E2E: Testing error handling for invalid ID...');
@@ -270,21 +203,17 @@ describe('E2E: Command Output Validation', () => {
     logger.info('JSON output is valid');
   }, 120000);
 
-  test('all commands should complete without hanging', async () => {
-    logger.info('E2E: Testing command completion...');
-    
-    const searchPromise = $`bun run src/index.ts search --query "book" --limit 1`.quiet();
-    const listPromise = $`bun run src/index.ts list --limit 1`.quiet();
-    
-    const results = await Promise.allSettled([searchPromise, listPromise]);
-    
-    results.forEach((result, index) => {
-      const cmd = index === 0 ? 'search' : 'list';
-      if (result.status === 'fulfilled') {
-        logger.info(`${cmd} completed successfully`);
-      } else {
-        logger.warn(`${cmd} failed: ${result.reason}`);
-      }
-    });
+  test('search should complete without hanging', async () => {
+    logger.info('E2E: Testing Marketplace search completion...');
+
+    const result = await Promise.allSettled([
+      $`bun run src/index.ts search --query "book" --limit 1`.quiet(),
+    ]);
+
+    if (result[0].status === 'fulfilled') {
+      logger.info('Marketplace search completed successfully');
+    } else {
+      logger.warn(`Marketplace search failed: ${result[0].reason}`);
+    }
   }, 120000);
 });

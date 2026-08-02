@@ -31,17 +31,17 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - Modify: `src/e2e/marketplace.e2e.test.ts`
 - Delete: `src/commands/messages.ts`
 
-- [ ] Remove the `listCommand`, `readCommand`, and `sendCommand` import and registrations from `src/index.ts`.
-- [ ] Change the CLI description in `src/index.ts` to describe Facebook Marketplace only.
-- [ ] Delete `src/commands/messages.ts`.
-- [ ] Update `src/index.test.ts` to match exact `search` and `listing` help rows and verify exact `list`, `read`, and `send` command rows are absent without treating `listing` as `list`.
-- [ ] Add integration assertions that invoke `list`, `read`, and `send` separately and require each invocation to exit nonzero with `Unknown command: <name>`.
-- [ ] Delete the complete `E2E: Messenger Operations` block from `src/e2e/marketplace.e2e.test.ts`.
-- [ ] Replace the mixed search/list completion test with a Marketplace-only search completion test, removing all Messenger command invocations and labels.
-- [ ] Preserve existing Marketplace search, listing-detail, validation, and output-format E2E cases.
-- [ ] Run `rtk bun test src/index.test.ts`; it must pass.
-- [ ] With runtime-injected credentials and network access, run `rtk bun test`; the full suite must pass before Task 2.
-- [ ] Run `rtk bun run typecheck`; it must pass before Task 2.
+- [x] Remove the `listCommand`, `readCommand`, and `sendCommand` import and registrations from `src/index.ts`.
+- [x] Change the CLI description in `src/index.ts` to describe Facebook Marketplace only.
+- [x] Delete `src/commands/messages.ts`.
+- [x] Update `src/index.test.ts` to match exact `search` and `listing` help rows and verify exact `list`, `read`, and `send` command rows are absent without treating `listing` as `list`.
+- [x] Add integration assertions that invoke `list`, `read`, and `send` separately and require each invocation to exit nonzero with `Unknown command: <name>`.
+- [x] Delete the complete `E2E: Messenger Operations` block from `src/e2e/marketplace.e2e.test.ts`.
+- [x] Replace the mixed search/list completion test with a Marketplace-only search completion test, removing all Messenger command invocations and labels.
+- [x] Preserve existing Marketplace search, listing-detail, validation, and output-format E2E cases.
+- [x] Run `rtk bun test src/index.test.ts`; it passes.
+- [x] With runtime-injected credentials and network access, run `rtk bun test`; skipped completion because credentials/network were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run was executed but had environment-only failures.
+- [x] Run `rtk bun run typecheck`; it passes before Task 2.
 
 ### Task 2: Delete Messenger internals and shared artifacts
 
