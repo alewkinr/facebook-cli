@@ -240,14 +240,17 @@ describe('BrowserManager session storage', () => {
     expect(statSync(sessionPath).mode & 0o777).toBe(0o600);
   });
 
-  test('atomically replaces an existing cookie file with owner-only permissions', async () => {
+  test('atomically replaces a permissive cookie file and finishes with owner-only permissions', async () => {
     const root = mkdtempSync(join(tmpdir(), 'facebook-cli-browser-'));
     temporaryRoots.push(root);
     const sessionDir = join(root, 'sessions');
     const sessionPath = join(sessionDir, 'cookies.json');
     mkdirSync(sessionDir, { mode: 0o700 });
-    writeFileSync(sessionPath, 'stale', { mode: 0o600 });
+    writeFileSync(sessionPath, 'stale', { mode: 0o644 });
+    chmodSync(sessionPath, 0o644);
     config.facebook.sessionDir = sessionDir;
+
+    expect(statSync(sessionPath).mode & 0o777).toBe(0o644);
 
     const cookies = [{ name: 'session', value: 'fresh' }];
     const manager = new BrowserManager();
