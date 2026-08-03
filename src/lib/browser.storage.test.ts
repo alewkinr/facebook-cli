@@ -251,6 +251,7 @@ describe('BrowserManager session storage', () => {
     config.facebook.sessionDir = sessionDir;
 
     expect(statSync(sessionPath).mode & 0o777).toBe(0o644);
+    const originalInode = statSync(sessionPath).ino;
 
     const cookies = [{ name: 'session', value: 'fresh' }];
     const manager = new BrowserManager();
@@ -266,6 +267,7 @@ describe('BrowserManager session storage', () => {
 
     expect(JSON.parse(readFileSync(sessionPath, 'utf-8'))).toEqual(cookies);
     expect(lstatSync(sessionPath).isFile()).toBe(true);
+    expect(statSync(sessionPath).ino).not.toBe(originalInode);
     expect(statSync(sessionPath).mode & 0o777).toBe(0o600);
     expect(readdirSync(sessionDir)).toEqual(['cookies.json']);
   });

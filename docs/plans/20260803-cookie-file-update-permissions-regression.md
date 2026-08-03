@@ -46,10 +46,12 @@ Add focused regression coverage proving that saving cookies over a pre-existing 
 - Verify: `src/lib/browser.storage.test.ts`
 - Verify: `src/lib/browser.test.ts`
 
-- [x] Run `rtk bun test`; full suite verification completed, but 7 live Marketplace E2E tests are blocked because `FACEBOOK_EMAIL` and `FACEBOOK_PASSWORD` are not configured; the escalated rerun passed the remaining 39 tests.
+**Status:** Blocked on credential-backed live Marketplace validation and the 80% coverage target.
+
+- [ ] Run `rtk bun test`; 7 live Marketplace E2E tests remain blocked because `FACEBOOK_EMAIL` and `FACEBOOK_PASSWORD` are not configured; the escalated partial run passed the remaining 39 tests.
 - [x] Run `rtk bun run typecheck`; TypeScript reports no errors.
 - [x] Run `rtk bun run lint`; the configured no-op lint command exits successfully, as documented in Context.
-- [x] Run `rtk bun test --coverage`; coverage verification completed, but live Marketplace E2E tests are unavailable and the escalated rerun reports 65.20% total coverage, below the 80% target.
+- [ ] Run `rtk bun test --coverage`; live Marketplace E2E tests remain unavailable and the escalated partial run reports 65.20% total coverage, below the 80% target.
 - [x] Re-run `rtk bun test src/lib/browser.storage.test.ts --test-name-pattern "permissive"`; the focused regression passes with assertions covering the `0644` pre-save and `0600` post-save states.
 
 ### Task 3: Verify documentation and diff hygiene
