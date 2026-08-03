@@ -31,11 +31,11 @@ Add focused regression coverage proving that saving cookies over a pre-existing 
 - Modify: `src/lib/browser.storage.test.ts`
 - Verify: `src/lib/browser.ts`
 
-- [x] Rename the existing atomic-replacement test so its name states that the destination begins permissive and finishes owner-only.
-- [x] Create the existing `cookies.json` fixture with stale content, then call `chmodSync(sessionPath, 0o644)` explicitly so the precondition is independent of the process umask.
-- [x] Assert the `0644` precondition before `BrowserManager.saveCookies()` runs, so the test cannot pass without exercising the permissive-file case.
-- [x] Preserve the existing post-save assertions: fresh serialized cookie content, a regular `cookies.json` file, mode `0600`, and no leftover temporary files in the session directory.
-- [x] Run `rtk bun test src/lib/browser.storage.test.ts`; all tests must pass before Task 2.
+- [ ] Rename the existing atomic-replacement test so its name states that the destination begins permissive and finishes owner-only.
+- [ ] Create the existing `cookies.json` fixture with stale content, then call `chmodSync(sessionPath, 0o644)` explicitly so the precondition is independent of the process umask.
+- [ ] Assert the `0644` precondition before `BrowserManager.saveCookies()` runs, so the test cannot pass without exercising the permissive-file case.
+- [ ] Preserve the existing post-save assertions: fresh serialized cookie content, a regular `cookies.json` file, mode `0600`, and no leftover temporary files in the session directory.
+- [ ] Run `rtk bun test src/lib/browser.storage.test.ts`; all tests must pass before Task 2.
 
 ### Task 2: Verify acceptance criteria
 
