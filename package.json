@@ -1,7 +1,7 @@
 {
   "name": "facebook-marketplace-cli",
   "version": "1.0.2",
-  "description": "CLI tool for Facebook Marketplace and Messenger automation",
+  "description": "CLI tool for Facebook Marketplace automation",
   "module": "dist/index.js",
   "type": "module",
   "main": "dist/index.js",
@@ -25,7 +25,6 @@
   "keywords": [
     "facebook",
     "marketplace",
-    "messenger",
     "cli",
     "automation",
     "scraping"

@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { browserManager } from './browser';
 import { authManager } from './auth';
 import { config, ensureSessionDir, getSessionPath } from '../config';
-import { existsSync, unlinkSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 
 describe('BrowserManager', () => {
   beforeAll(() => {
@@ -19,6 +19,10 @@ describe('BrowserManager', () => {
     expect(browserManager.getPage()).toBe(page);
   });
 
+  test('should restrict session directory permissions', () => {
+    expect(statSync(config.facebook.sessionDir).mode & 0o777).toBe(0o700);
+  });
+
   test('should save and load cookies', async () => {
     const page = browserManager.getPage();
     
@@ -28,6 +32,7 @@ describe('BrowserManager', () => {
     
     // Check that cookies file was created
     expect(existsSync(getSessionPath())).toBe(true);
+    expect(statSync(getSessionPath()).mode & 0o777).toBe(0o600);
   });
 
   test('should reuse browser instance', async () => {

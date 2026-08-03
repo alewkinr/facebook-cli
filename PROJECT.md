@@ -1,11 +1,10 @@
 # Facebook CLI - Project Specification
 
 ## Overview
-A command-line interface for automating Facebook Marketplace browsing and Messenger interactions using browser automation.
+A command-line interface for automating Facebook Marketplace browsing using browser automation.
 
 ## Goals
 - Provide programmatic access to Facebook Marketplace
-- Enable automated messaging via Facebook Messenger
 - Output data in formats suitable for LLM consumption (JSON/Markdown)
 - Operate completely headless with automatic authentication
 
@@ -36,12 +35,6 @@ A command-line interface for automating Facebook Marketplace browsing and Messen
 - [ ] Extract listing details (title, price, description, images, seller)
 - [ ] Pagination support
 - [ ] Get single listing details
-
-### Phase 4: Messenger
-- [ ] List conversations
-- [ ] Read conversation messages
-- [ ] Send messages
-- [ ] Message polling/real-time updates (optional)
 
 ## Technical Requirements
 
@@ -107,44 +100,11 @@ interface Listing {
 }
 ```
 
-### Conversation
-```typescript
-interface Conversation {
-  id: string;
-  participants: {
-    id: string;
-    name: string;
-  }[];
-  lastMessage?: {
-    text: string;
-    timestamp: Date;
-    senderId: string;
-  };
-  unreadCount: number;
-}
-```
-
-### Message
-```typescript
-interface Message {
-  id: string;
-  conversationId: string;
-  senderId: string;
-  senderName: string;
-  text: string;
-  timestamp: Date;
-  attachments?: {
-    type: 'image' | 'file';
-    url: string;
-  }[];
-}
-```
-
 ## Command Specifications
 
-### marketplace search
+### search
 ```bash
-facebook-cli marketplace search "query" \
+facebook-cli search --query "query" \
   --location "City, State" \
   --radius 20 \
   --min-price 0 \
@@ -154,24 +114,9 @@ facebook-cli marketplace search "query" \
   --format json
 ```
 
-### marketplace listing
+### listing
 ```bash
-facebook-cli marketplace listing <listing-id> --format markdown
-```
-
-### messages list
-```bash
-facebook-cli messages list --limit 20 --format json
-```
-
-### messages send
-```bash
-facebook-cli messages send <user-id> "Your message here"
-```
-
-### messages read
-```bash
-facebook-cli messages read <conversation-id> --limit 50 --format markdown
+facebook-cli listing --id <listing-id> --format markdown
 ```
 
 ## Testing Strategy
@@ -184,7 +129,6 @@ facebook-cli messages read <conversation-id> --limit 50 --format markdown
 ### Integration Tests
 - Authentication flow
 - Marketplace search
-- Message operations
 - Session management
 
 ### E2E Tests
@@ -209,6 +153,5 @@ facebook-cli messages read <conversation-id> --limit 50 --format markdown
 - Support for posting listings
 - Image upload functionality
 - Price monitoring/alerts
-- Batch messaging
 - Export to CSV/Excel
 - Webhook notifications

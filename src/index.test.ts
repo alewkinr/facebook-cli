@@ -5,11 +5,44 @@ import { config } from './config';
 describe('CLI Integration Tests', () => {
   test('should display help', async () => {
     const result = await $`bun run src/index.ts --help`.text();
+    const commandRows = result.split('\n').filter((line) => line.startsWith('  '));
+
     expect(result).toContain('facebook-cli');
-    expect(result).toContain('search');
-    expect(result).toContain('listing');
-    expect(result).toContain('list');
-    expect(result).toContain('send');
+    expect(result).toContain('CLI tool for Facebook Marketplace');
+    expect(commandRows).toContain('  search   Search Facebook Marketplace listings');
+    expect(commandRows).toContain('  listing  Get detailed information about a specific listing');
+    expect(commandRows.some((line) => /^  list\s/.test(line))).toBe(false);
+    expect(commandRows.some((line) => /^  read\s/.test(line))).toBe(false);
+    expect(commandRows.some((line) => /^  send\s/.test(line))).toBe(false);
+  });
+
+  async function expectUnknownCommand(command: string) {
+    let error: any;
+
+    try {
+      await $`bun run src/index.ts ${command}`.quiet();
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeDefined();
+    expect(error.exitCode).not.toBe(0);
+    const output = [error.stdout, error.stderr]
+      .map((stream: unknown) => stream?.toString() ?? '')
+      .join('\n');
+    expect(output).toContain(`Unknown command: ${command}`);
+  }
+
+  test('list is an unknown command', async () => {
+    await expectUnknownCommand('list');
+  });
+
+  test('read is an unknown command', async () => {
+    await expectUnknownCommand('read');
+  });
+
+  test('send is an unknown command', async () => {
+    await expectUnknownCommand('send');
   });
 
   test('should display version', async () => {

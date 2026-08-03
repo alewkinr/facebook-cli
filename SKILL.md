@@ -1,7 +1,7 @@
 # Facebook CLI - SKILL Guide for LLMs
 
 ## Overview
-A headless CLI tool for automating Facebook Marketplace browsing and Messenger interactions. Perfect for programmatically searching listings, extracting data, and managing conversations.
+A headless CLI tool for automating Facebook Marketplace browsing. Perfect for programmatically searching listings and extracting data.
 
 ## Installation & Usage
 
@@ -21,7 +21,6 @@ Create a `.env` file in your working directory:
 ```bash
 FACEBOOK_EMAIL=your-email@example.com
 FACEBOOK_PASSWORD=your-password
-FACEBOOK_PIN=123456                    # PIN for accessing messages
 FACEBOOK_SESSION_DIR=~/.config/facebook-cli/sessions
 FACEBOOK_HEADLESS=true                 # Run in background
 FACEBOOK_SLOW_MO=0                     # Slow motion delay (ms)
@@ -78,71 +77,6 @@ facebook-cli listing --id <listing-id> --format json
 facebook-cli listing --id 883624684520276 --format markdown
 ```
 
-### List Conversations
-List all Marketplace conversations.
-
-```bash
-facebook-cli list --limit 20 --format json
-```
-
-**Options:**
-- `--limit`: Maximum conversations (default: 20)
-- `--format`: Output format - `json` or `markdown`
-- `--headed`: Show browser window
-
-**Example Output:**
-```json
-{
-  "conversations": [
-    {
-      "id": "883624684520276",
-      "participants": [{"name": "Antoine"}],
-      "lastMessage": {
-        "text": "2003 Mazda mx5...",
-        "timestamp": "2026-02-10T22:56:22.777Z"
-      }
-    }
-  ]
-}
-```
-
-### Read Messages
-Read messages from a specific conversation.
-
-```bash
-facebook-cli read --conversation-id <id> --limit 50 --format json
-```
-
-**Options:**
-- `--conversation-id` (required): Conversation ID from list command
-- `--limit`: Maximum messages (default: 50)
-- `--format`: Output format - `json` or `markdown`
-- `--headed`: Show browser window
-
-**Example:**
-```bash
-facebook-cli read --conversation-id 883624684520276 --limit 10
-```
-
-### Send Message
-Send a message to a user.
-
-```bash
-facebook-cli send --user-id <user-id> --message "Your message here"
-```
-
-**Options:**
-- `--user-id` (required): User ID or conversation ID
-- `--message` (required): Message text
-- `--headed`: Show browser window
-
-**Example:**
-```bash
-facebook-cli send \
-  --user-id 883624684520276 \
-  --message "Is this still available?"
-```
-
 ## Output Formats
 
 ### JSON (Default)
@@ -190,7 +124,7 @@ facebook-cli listing --id <listing-id> --format json
 
 ## Common Workflows
 
-### Search and Contact Workflow
+### Search and Inspect Workflow
 ```bash
 # 1. Search for items
 facebook-cli search --query "laptop" --limit 5 --format json > results.json
@@ -198,12 +132,6 @@ facebook-cli search --query "laptop" --limit 5 --format json > results.json
 # 2. Get details for interesting listing (especially if title is null)
 facebook-cli listing --id <listing-id-from-results> --format markdown
 
-# 3. List conversations to find seller
-facebook-cli list --format json
-
-# 4. Read conversation or send message
-facebook-cli read --conversation-id <conv-id> --limit 10
-facebook-cli send --user-id <user-id> --message "Is this still available?"
 ```
 
 ### Monitor New Listings
@@ -222,10 +150,9 @@ facebook-cli search \
 
 Common issues and solutions:
 
-1. **PIN Required**: Ensure `FACEBOOK_PIN` is set in `.env`
-2. **Timeout Errors**: Use `--headed` flag to debug visually
-3. **No Results**: Check location format or try broader search terms
-4. **Login Failed**: Verify credentials in `.env` file
+1. **Timeout Errors**: Use `--headed` flag to debug visually
+2. **No Results**: Check location format or try broader search terms
+3. **Login Failed**: Verify credentials in `.env` file
 
 ## Rate Limiting & Best Practices
 

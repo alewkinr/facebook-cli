@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync } from 'fs';
+import { spawnSync } from 'child_process';
+import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
@@ -8,7 +9,6 @@ export const config = {
   facebook: {
     email: process.env.FACEBOOK_EMAIL || '',
     password: process.env.FACEBOOK_PASSWORD || '',
-    pin: process.env.FACEBOOK_PIN || '',
     sessionDir: process.env.FACEBOOK_SESSION_DIR || DEFAULT_SESSION_DIR,
     headless: process.env.FACEBOOK_HEADLESS !== 'false',
     slowMo: parseInt(process.env.FACEBOOK_SLOW_MO || '0', 10),
@@ -27,14 +27,59 @@ export const config = {
   },
 };
 
-export function ensureSessionDir(): void {
-  if (!existsSync(config.facebook.sessionDir)) {
-    mkdirSync(config.facebook.sessionDir, { recursive: true });
+export function removeExtendedAcl(path: string, platform = process.platform): void {
+  if (platform !== 'darwin') return;
+
+  const result = spawnSync('/bin/chmod', ['-N', path], { encoding: 'utf-8' });
+  if (result.error) {
+    throw new Error(`Failed to remove extended access controls from Facebook session storage: ${result.error.message}`);
+  }
+
+  if (result.status !== 0) {
+    const detail = result.stderr.trim();
+    throw new Error(
+      `Failed to remove extended access controls from Facebook session storage${detail ? `: ${detail}` : ''}`,
+    );
   }
 }
 
-export function getSessionPath(): string {
-  return join(config.facebook.sessionDir, 'cookies.json');
+export function ensureSessionDir(
+  sessionDir = config.facebook.sessionDir,
+  platform = process.platform,
+): string {
+  if (platform === 'win32') {
+    throw new Error(
+      'Secure Facebook session storage is not supported on Windows; cookie persistence is disabled',
+    );
+  }
+
+  mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+
+  const resolvedSessionDir = realpathSync(sessionDir);
+  const sessionDirStats = lstatSync(resolvedSessionDir);
+  if (!sessionDirStats.isDirectory()) {
+    throw new Error('Facebook session storage must be a directory');
+  }
+
+  if (typeof process.getuid === 'function' && sessionDirStats.uid !== process.getuid()) {
+    throw new Error('Facebook session storage must be owned by the current user');
+  }
+
+  removeExtendedAcl(resolvedSessionDir, platform);
+
+  if ((sessionDirStats.mode & 0o077) !== 0) {
+    chmodSync(resolvedSessionDir, 0o700);
+
+    if ((lstatSync(resolvedSessionDir).mode & 0o077) !== 0) {
+      throw new Error('Facebook session storage must not be accessible by other users');
+    }
+  }
+
+  return resolvedSessionDir;
+}
+
+export function getSessionPath(sessionDir = config.facebook.sessionDir): string {
+  return join(sessionDir, 'cookies.json');
 }
 
 export function validateConfig(): void {

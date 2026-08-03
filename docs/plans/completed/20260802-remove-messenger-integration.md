@@ -31,17 +31,17 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - Modify: `src/e2e/marketplace.e2e.test.ts`
 - Delete: `src/commands/messages.ts`
 
-- [ ] Remove the `listCommand`, `readCommand`, and `sendCommand` import and registrations from `src/index.ts`.
-- [ ] Change the CLI description in `src/index.ts` to describe Facebook Marketplace only.
-- [ ] Delete `src/commands/messages.ts`.
-- [ ] Update `src/index.test.ts` to match exact `search` and `listing` help rows and verify exact `list`, `read`, and `send` command rows are absent without treating `listing` as `list`.
-- [ ] Add integration assertions that invoke `list`, `read`, and `send` separately and require each invocation to exit nonzero with `Unknown command: <name>`.
-- [ ] Delete the complete `E2E: Messenger Operations` block from `src/e2e/marketplace.e2e.test.ts`.
-- [ ] Replace the mixed search/list completion test with a Marketplace-only search completion test, removing all Messenger command invocations and labels.
-- [ ] Preserve existing Marketplace search, listing-detail, validation, and output-format E2E cases.
-- [ ] Run `rtk bun test src/index.test.ts`; it must pass.
-- [ ] With runtime-injected credentials and network access, run `rtk bun test`; the full suite must pass before Task 2.
-- [ ] Run `rtk bun run typecheck`; it must pass before Task 2.
+- [x] Remove the `listCommand`, `readCommand`, and `sendCommand` import and registrations from `src/index.ts`.
+- [x] Change the CLI description in `src/index.ts` to describe Facebook Marketplace only.
+- [x] Delete `src/commands/messages.ts`.
+- [x] Update `src/index.test.ts` to match exact `search` and `listing` help rows and verify exact `list`, `read`, and `send` command rows are absent without treating `listing` as `list`.
+- [x] Add integration assertions that invoke `list`, `read`, and `send` separately and require each invocation to exit nonzero with `Unknown command: <name>`.
+- [x] Delete the complete `E2E: Messenger Operations` block from `src/e2e/marketplace.e2e.test.ts`.
+- [x] Replace the mixed search/list completion test with a Marketplace-only search completion test, removing all Messenger command invocations and labels.
+- [x] Preserve existing Marketplace search, listing-detail, validation, and output-format E2E cases.
+- [x] Run `rtk bun test src/index.test.ts`; it passes.
+- [ ] With runtime-injected credentials and network access, run `rtk bun test`; pending because credentials/network were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run was executed but had environment-only failures.
+- [x] Run `rtk bun run typecheck`; it passes before Task 2.
 
 ### Task 2: Delete Messenger internals and shared artifacts
 
@@ -54,14 +54,14 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - Delete: `src/lib/messenger.ts`
 - Delete: `src/lib/messenger.test.ts`
 
-- [ ] Delete the `MessengerManager` implementation and its credential-dependent test file.
-- [ ] Remove `config.facebook.pin` and its `FACEBOOK_PIN` environment-variable read from `src/config.ts`.
-- [ ] Remove `Conversation`, `Message`, and `MessageOptions` from `src/types/index.ts` while preserving Marketplace types and `OutputFormat`.
-- [ ] Remove `toMarkdownMessages` and `toMarkdownConversations` from `src/lib/utils.ts`.
-- [ ] Remove the deleted formatter imports, fixtures, and test suites from `src/lib/utils.test.ts`, preserving Marketplace formatter, date, and delay coverage.
-- [ ] Run `rtk bun test src/lib/utils.test.ts src/index.test.ts`; it must pass.
-- [ ] With runtime-injected credentials and network access, run `rtk bun test`; the full suite must pass before Task 3.
-- [ ] Run `rtk bun run typecheck`; it must pass before Task 3.
+- [x] Delete the `MessengerManager` implementation and its credential-dependent test file.
+- [x] Remove `config.facebook.pin` and its `FACEBOOK_PIN` environment-variable read from `src/config.ts`.
+- [x] Remove `Conversation`, `Message`, and `MessageOptions` from `src/types/index.ts` while preserving Marketplace types and `OutputFormat`.
+- [x] Remove `toMarkdownMessages` and `toMarkdownConversations` from `src/lib/utils.ts`.
+- [x] Remove the deleted formatter imports, fixtures, and test suites from `src/lib/utils.test.ts`, preserving Marketplace formatter, date, and delay coverage.
+- [x] Run `rtk bun test src/lib/utils.test.ts src/index.test.ts`; it passes.
+- [ ] With runtime-injected credentials and network access, run `rtk bun test`; pending because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
+- [x] Run `rtk bun run typecheck`; it passes.
 
 ### Task 3: Remove Messenger metadata and documentation
 
@@ -74,16 +74,16 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 - Modify: `PROJECT.md`
 - Modify: `AGENTS.md`
 
-- [ ] Remove `FACEBOOK_PIN` from `.env.example` while retaining all Marketplace authentication and browser settings.
-- [ ] Change the `package.json` description to Marketplace-only wording and remove the `messenger` keyword without changing the package name, version, scripts, or dependencies.
-- [ ] Remove the Messenger feature, command examples, workflows, and file-tree entries from `README.md`; preserve accurate Marketplace installation, authentication, usage, and output documentation.
-- [ ] Remove `FACEBOOK_PIN`, conversation/message commands, Messenger workflows, and Messenger troubleshooting from `SKILL.md`.
-- [ ] Remove Messenger goals, roadmap work, data models, command specifications, and test scope from `PROJECT.md` without rewriting the retained Marketplace plan.
-- [ ] Update `AGENTS.md` overview, commands, environment variables, examples, architecture, and file structure for the Marketplace-only CLI.
-- [ ] Correct retained `AGENTS.md` examples to use the actual top-level syntax: `facebook-cli search --query ...` and `facebook-cli listing --id ...`.
-- [ ] Run a case-insensitive `rtk rg` scan excluding `.git/**`, `.ralphex/**`, and `docs/plans/**` for `Messenger`, `FACEBOOK_PIN`, deleted file paths, Messenger-only export names, and `(?:facebook-cli|src/index\.ts)\s+(?:list|read|send)(?:\s|$)`; resolve every match.
-- [ ] With runtime-injected credentials and network access, run `rtk bun test`; the full suite must pass before Task 4.
-- [ ] Run `rtk bun run typecheck`; it must pass before Task 4.
+- [x] Remove `FACEBOOK_PIN` from `.env.example` while retaining all Marketplace authentication and browser settings.
+- [x] Change the `package.json` description to Marketplace-only wording and remove the `messenger` keyword without changing the package name, version, scripts, or dependencies.
+- [x] Remove the Messenger feature, command examples, workflows, and file-tree entries from `README.md`; preserve accurate Marketplace installation, authentication, usage, and output documentation.
+- [x] Remove `FACEBOOK_PIN`, conversation/message commands, Messenger workflows, and Messenger troubleshooting from `SKILL.md`.
+- [x] Remove Messenger goals, roadmap work, data models, command specifications, and test scope from `PROJECT.md` without rewriting the retained Marketplace plan.
+- [x] Update `AGENTS.md` overview, commands, environment variables, examples, architecture, and file structure for the Marketplace-only CLI.
+- [x] Correct retained `AGENTS.md` examples to use the actual top-level syntax: `facebook-cli search --query ...` and `facebook-cli listing --id ...`.
+- [x] Run a case-insensitive `rtk rg` scan excluding `.git/**`, `.ralphex/**`, and `docs/plans/**` for `Messenger`, `FACEBOOK_PIN`, deleted file paths, Messenger-only export names, and `(?:facebook-cli|src/index\.ts)\s+(?:list|read|send)(?:\s|$)`; resolve every match.
+- [ ] With runtime-injected credentials and network access, run `rtk bun test`; pending because credentials were unavailable and the sandbox blocked creation of the default session directory; the unauthenticated run had 8 environment-only failures.
+- [x] Run `rtk bun run typecheck`; it passes.
 
 ### Task 4: Verify acceptance criteria
 
@@ -91,12 +91,12 @@ Remove Messenger completely so `facebook-cli` exposes and maintains only Faceboo
 
 - Verify: entire repository
 
-- [ ] Run `rtk bun test`; the full test suite must pass.
-- [ ] Run `rtk bun test --coverage`; aggregate line and function coverage must each be at least 80%.
-- [ ] Run `rtk bun run typecheck`; it must pass without references to deleted Messenger exports or files.
-- [ ] Run `rtk bun run lint`; it must exit successfully using the configured lint script.
-- [ ] Run `rtk bun run build`; it must produce the CLI bundle successfully.
-- [ ] Run `rtk bun run src/index.ts --help`; the description must be Marketplace-only, exact `search` and `listing` rows must be present, and exact `list`, `read`, and `send` rows must be absent.
-- [ ] Invoke `list`, `read`, and `send` separately and verify each exits nonzero with its exact `Unknown command: <name>` error.
-- [ ] Verify `src/commands/messages.ts`, `src/lib/messenger.ts`, and `src/lib/messenger.test.ts` no longer exist.
-- [ ] Run the final deterministic repository scan from Task 3; it must return no product-code, configuration, metadata, test, or documentation matches.
+- [ ] Run `rtk bun test`; pending - the review run used a writable temporary session directory, but runtime Facebook credentials were unavailable and the managed Playwright download lacked its browser framework payload; 25 tests passed and 10 environment-only tests failed.
+- [ ] Run `rtk bun test --coverage`; pending - the same credential and browser-runtime constraints produced 56.62% line and 48.32% function coverage, so the 80% threshold could not be evaluated against the required live suite.
+- [x] Run `rtk bun run typecheck`; it passes without references to deleted Messenger exports or files.
+- [x] Run `rtk bun run lint`; it exits successfully using the configured lint script.
+- [x] Run `rtk bun run build`; it produces the CLI bundle successfully.
+- [x] Run `rtk bun run src/index.ts --help`; the description is Marketplace-only, exact `search` and `listing` rows are present, and exact `list`, `read`, and `send` rows are absent.
+- [x] Invoke `list`, `read`, and `send` separately; each exits nonzero with its exact `Unknown command: <name>` error.
+- [x] Verify `src/commands/messages.ts`, `src/lib/messenger.ts`, and `src/lib/messenger.test.ts` no longer exist.
+- [x] Run the final deterministic repository scan from Task 3; it returned no product-code, configuration, metadata, test, or documentation matches.
