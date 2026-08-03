@@ -58,5 +58,5 @@ Add focused regression coverage proving that saving cookies over a pre-existing 
 
 - Verify: `README.md`
 
-- [ ] Run `rtk rg -c -F 'On POSIX systems, session cookies are stored in `~/.config/facebook-cli/sessions/` with owner-only directory and file permissions.' README.md`; require output `1` to prove the existing security note remains present for the unchanged runtime behavior.
-- [ ] Run `rtk git diff --check`; it must report no whitespace errors in the test-only change.
+- [x] Run `rtk rg -c -F 'On POSIX systems, session cookies are stored in `~/.config/facebook-cli/sessions/` with owner-only directory and file permissions.' README.md`; require output `1` to prove the existing security note remains present for the unchanged runtime behavior.
+- [x] Run `rtk git diff --check`; it must report no whitespace errors in the test-only change.
