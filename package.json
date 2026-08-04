@@ -11,7 +11,7 @@
   "files": [
     "dist",
     "README.md",
-    "SKILL.md"
+    "skills/SKILL.md"
   ],
   "scripts": {
     "dev": "bun run src/index.ts",
@@ -20,6 +20,7 @@
     "test:watch": "bun test --watch",
     "typecheck": "tsc --noEmit",
     "lint": "echo 'No linter configured'",
+    "install:skill": "mkdir -p \"$HOME/.agents/skills/facebook-cli\" && cp skills/SKILL.md \"$HOME/.agents/skills/facebook-cli/SKILL.md\"",
     "prepublishOnly": "bun run build"
   },
   "keywords": [
