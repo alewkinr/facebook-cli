@@ -210,9 +210,7 @@ export class BrowserManager {
     }
   }
 
-  // Task 4 replaces the remaining Playwright-shaped marketplace calls. Keep
-  // this boundary permissive until that migration is complete.
-  getPage(): any {
+  getPage(): BrowserPage {
     if (!this.page) {
       throw new Error('Browser not initialized. Call launch() first.');
     }

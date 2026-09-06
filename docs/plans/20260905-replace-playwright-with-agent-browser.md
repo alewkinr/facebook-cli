@@ -149,16 +149,16 @@ Regression coverage will be strengthened before the migration. Playwright will r
 - Modify: `src/index.test.ts`
 - Modify: `dist/index.js`
 
-- [ ] Replace Playwright locator chains and page evaluation with narrow adapter methods and bounded page-side evaluations that return plain JSON.
-- [ ] Validate page-evaluation results before converting them to existing Marketplace result types.
-- [ ] Preserve query encoding, location and radius behavior, price filters, result limits, field normalization, and JSON and Markdown output schemas.
-- [ ] Add local HTML or data-page fixtures covering search cards, missing fields, listing details, malformed values, scrolling, filtering, and empty results through the real adapter.
-- [ ] Ensure every command closes its browser session on success, validation failure, authentication failure, scraping failure, and output-format failure.
-- [ ] Update unit, integration, and CLI tests to preserve the Task 1 expectations under the new backend.
-- [ ] Scan active source files to confirm no Playwright import, type, locator, or page API remains.
-- [ ] Run the full suite with credentialed tests explicitly skipped only when credentials are absent; no executed test may swallow a failure.
-- [ ] Generate coverage and require at least 80% project coverage.
-- [ ] Run type checking, linting when configured, and the production build; all checks must pass.
+- [x] Replace Playwright locator chains and page evaluation with narrow adapter methods and bounded page-side evaluations that return plain JSON.
+- [x] Validate page-evaluation results before converting them to existing Marketplace result types.
+- [x] Preserve query encoding, location and radius behavior, price filters, result limits, field normalization, and JSON and Markdown output schemas.
+- [x] Add local HTML or data-page fixtures covering search cards, missing fields, listing details, malformed values, scrolling, filtering, and empty results through the real adapter.
+- [x] Ensure every command closes its browser session on success, validation failure, authentication failure, scraping failure, and output-format failure.
+- [x] Update unit, integration, and CLI tests to preserve the Task 1 expectations under the new backend.
+- [x] Scan active source files to confirm no Playwright import, type, locator, or page API remains.
+- [x] Run the full suite with credentialed tests explicitly skipped only when credentials are absent; no executed test may swallow a failure.
+- [x] Generate coverage and require at least 80% project coverage.
+- [x] Run type checking, linting when configured, and the production build; all checks must pass.
 
 After Task 4, stop at a confirmation gate. Present Ramil with the dependency diff, test results, coverage, type-check, lint, build, pinned agent-browser version, doctor result, local smoke-test result, and the exact status of skipped credentialed tests. Do not remove Playwright or begin Task 5 until Ramil explicitly confirms the cutover.
 

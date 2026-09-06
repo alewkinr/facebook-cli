@@ -60,7 +60,7 @@ export const searchCommand = defineCommand({
       }
     } catch (error) {
       logger.error(error, 'Search failed');
-      process.exit(1);
+      process.exitCode = 1;
     } finally {
       await browserManager.close();
     }
@@ -87,8 +87,7 @@ export const listingCommand = defineCommand({
       const listing = await marketplaceManager.getListing(flags.id);
       
       if (!listing) {
-        logger.error('Listing not found');
-        process.exit(1);
+        throw new Error('Listing not found');
       }
       
       if (flags.format === 'markdown') {
@@ -98,7 +97,7 @@ export const listingCommand = defineCommand({
       }
     } catch (error) {
       logger.error(error, 'Failed to fetch listing');
-      process.exit(1);
+      process.exitCode = 1;
     } finally {
       await browserManager.close();
     }

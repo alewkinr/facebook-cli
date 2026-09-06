@@ -108,17 +108,22 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function unwrapBatchValue(value: unknown): unknown {
-  if (Array.isArray(value) && value.length === 1) return unwrapBatchValue(value[0]);
+function unwrapCommandValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    if (value.length === 1 && isObject(value[0]) && ('result' in value[0] || 'data' in value[0] || 'value' in value[0])) {
+      return unwrapCommandValue(value[0]);
+    }
+    return value;
+  }
   if (!isObject(value)) return value;
-  if ('result' in value) return unwrapBatchValue(value.result);
-  if ('data' in value) return unwrapBatchValue(value.data);
-  if ('value' in value) return unwrapBatchValue(value.value);
+  if ('result' in value) return unwrapCommandValue(value.result);
+  if ('data' in value) return unwrapCommandValue(value.data);
+  if ('value' in value) return unwrapCommandValue(value.value);
   return value;
 }
 
 function readCommandField(value: unknown, field: string): unknown {
-  const unwrapped = unwrapBatchValue(value);
+  const unwrapped = unwrapCommandValue(value);
   return isObject(unwrapped) && field in unwrapped ? unwrapped[field] : unwrapped;
 }
 
@@ -434,12 +439,12 @@ export class AgentBrowserAdapter {
     const output = sensitive
       ? (await this.runner.runSensitiveBatch(command, [expression]), undefined)
       : await this.runner.runObservedBatch(command);
-    return unwrapBatchValue(output) as T;
+    return unwrapCommandValue(output) as T;
   }
 
   async getCookies(): Promise<BrowserCookie[]> {
     const output = await this.runner.runObservedBatch([['cookies']]);
-    const value = unwrapBatchValue(output);
+    const value = unwrapCommandValue(output);
     return Array.isArray(value) ? value as BrowserCookie[] : [];
   }
 

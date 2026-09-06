@@ -1,385 +1,330 @@
-import { browserManager } from './browser';
-import { authManager } from './auth';
+import { browserManager, type BrowserManager, type BrowserPage } from './browser';
+import { authManager, type AuthManager } from './auth';
 import { randomDelay } from './utils';
 import logger from './logger';
 import type { Listing, SearchOptions } from '../types';
 
-export class MarketplaceManager {
-  async search(options: SearchOptions): Promise<Listing[]> {
-    await authManager.ensureLoggedIn();
-    const page = browserManager.getPage();
-    
-    // Build search URL
-    let url = 'https://www.facebook.com/marketplace/';
-    url += `search/?query=${encodeURIComponent(options.query)}`;
-    
-    logger.info(`Searching marketplace for: ${options.query}`);
-    
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await randomDelay();
-    
-    // Handle location filter if specified
-    if (options.location) {
-      await this.setLocationFilter(options.location, options.radius);
+const SEARCH_CARD_SELECTOR = 'a[href*="/marketplace/item/"]';
+const RESULTS_SELECTOR = `[role="main"] ${SEARCH_CARD_SELECTOR}`;
+const LOCATION_DIALOG_SELECTOR = 'div[role="dialog"]';
+const LOCATION_INPUT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} input[role="combobox"]`;
+const RADIUS_SELECT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} select`;
+const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} button[role="combobox"]`;
+
+type PageClock = () => Date;
+
+interface SearchCardSnapshot {
+  href: string;
+  text: string;
+  imgAlt: string | null;
+  ariaLabel: string | null;
+}
+
+interface ListingDetailsSnapshot {
+  title?: unknown;
+  price?: unknown;
+  currency?: unknown;
+  location?: unknown;
+  description?: unknown;
+  images?: unknown;
+  seller?: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function stringOrEmpty(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function parsePrice(text: string): number {
+  const normalizedText = text.replaceAll('â‚¬', '€');
+  const match = normalizedText.match(/(?:[$€]\s*([\d\s.,]+)|([\d\s.,]+)\s*(?:€|EUR|USD|\$))/i);
+  const raw = match?.[1] ?? match?.[2] ?? text.match(/^\s*[\d\s.,]+\s*$/)?.[0];
+  if (!raw) return 0;
+
+  const compact = raw.replace(/[\s\u00a0]/g, '');
+  const lastComma = compact.lastIndexOf(',');
+  const lastDot = compact.lastIndexOf('.');
+  let normalized = compact;
+
+  if (lastComma >= 0 && lastDot >= 0) {
+    const decimalSeparator = lastComma > lastDot ? ',' : '.';
+    const groupingSeparator = decimalSeparator === ',' ? '.' : ',';
+    normalized = compact.replaceAll(groupingSeparator, '').replace(decimalSeparator, '.');
+  } else if (lastComma >= 0) {
+    normalized = /,\d{1,2}$/.test(compact) ? compact.replace(',', '.') : compact.replaceAll(',', '');
+  } else if (lastDot >= 0) {
+    normalized = /\.\d{1,2}$/.test(compact) ? compact : compact.replaceAll('.', '');
+  }
+
+  const value = Number(normalized.replace(/[^\d.-]/g, ''));
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function parseTitleAndLocation(
+  text: string,
+  imgAlt: string | null,
+  ariaLabel: string | null,
+): { title: string | null; location: string } {
+  for (const candidate of [imgAlt, ariaLabel]) {
+    if (!candidate) continue;
+    const parts = candidate.split(/\s+dans\s+/i);
+    if (parts.length >= 2 && parts[1]) {
+      return {
+        title: parts[0]?.trim() || null,
+        location: parts.slice(1).join(' dans ').trim() || 'Unknown Location',
+      };
     }
-    
-    // Wait for listings to load
+  }
+
+  const locationMatch = text.match(/([\p{L}\d][\p{L}\d\s'’.,-]*,\s*[A-Z]{2,3})(?=\d|\s*K\s*km|$)/u);
+  if (!locationMatch?.[1]) return { title: null, location: 'Unknown Location' };
+
+  const location = locationMatch[1].trim();
+  const beforeLocation = text.slice(0, text.indexOf(location)).trim();
+  const title = beforeLocation
+    .replace(/^(?:[$€]\s*)?[\d\s.,]+\s*(?:€|EUR|USD|\$)\s*/i, '')
+    .trim();
+  return { title: title || null, location };
+}
+
+function normalizeSearchCard(snapshot: unknown, now: Date): Listing | null {
+  if (!isRecord(snapshot)) return null;
+  const href = stringOrEmpty(snapshot.href);
+  const match = href.match(/\/marketplace\/item\/(\d+)/);
+  if (!match?.[1]) return null;
+
+  const text = stringOrEmpty(snapshot.text);
+  const { title, location } = parseTitleAndLocation(
+    text,
+    typeof snapshot.imgAlt === 'string' ? snapshot.imgAlt : null,
+    typeof snapshot.ariaLabel === 'string' ? snapshot.ariaLabel : null,
+  );
+
+  return {
+    id: match[1],
+    title,
+    price: parsePrice(text),
+    currency: 'EUR',
+    location,
+    images: [],
+    seller: { id: '', name: 'Unknown' },
+    url: `https://facebook.com${href.split('?')[0]}`,
+    postedAt: new Date(now),
+  };
+}
+
+function normalizeDetails(value: unknown, id: string, url: string, now: Date): Listing | null {
+  if (!isRecord(value)) return null;
+
+  const sellerValue = isRecord(value.seller) ? value.seller : {};
+  const rawImages = Array.isArray(value.images) ? value.images : [];
+  const images = rawImages
+    .filter((image): image is string => typeof image === 'string' && image.trim().length > 0)
+    .map((image) => image.trim())
+    .slice(0, 5);
+  const rawPrice = typeof value.price === 'number' ? value.price : parsePrice(stringOrEmpty(value.price));
+
+  return {
+    id,
+    title: stringOrEmpty(value.title) || 'Unknown Item',
+    price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0,
+    currency: stringOrEmpty(value.currency) || 'EUR',
+    location: stringOrEmpty(value.location) || 'Unknown Location',
+    description: stringOrEmpty(value.description) || undefined,
+    images,
+    seller: {
+      id: stringOrEmpty(sellerValue.id),
+      name: stringOrEmpty(sellerValue.name) || 'Unknown Seller',
+    },
+    url,
+    postedAt: new Date(now),
+  };
+}
+
+function assertDetailsSnapshot(value: unknown): ListingDetailsSnapshot {
+  if (!isRecord(value)) throw new Error('Marketplace listing evaluation returned a non-object result');
+  return value as ListingDetailsSnapshot;
+}
+
+function assertSearchSnapshots(value: unknown): SearchCardSnapshot[] {
+  if (!Array.isArray(value)) throw new Error('Marketplace search evaluation returned a non-array result');
+  return value.filter(isRecord).map((snapshot) => ({
+    href: stringOrEmpty(snapshot.href),
+    text: stringOrEmpty(snapshot.text),
+    imgAlt: typeof snapshot.imgAlt === 'string' ? snapshot.imgAlt : null,
+    ariaLabel: typeof snapshot.ariaLabel === 'string' ? snapshot.ariaLabel : null,
+  }));
+}
+
+function clickButtonByTextExpression(pattern: string): string {
+  return `(() => {
+    const regex = new RegExp(${JSON.stringify(pattern)}, 'i');
+    const button = Array.from(document.querySelectorAll('button')).find((candidate) => regex.test(candidate.textContent || ''));
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`;
+}
+
+const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(${JSON.stringify(SEARCH_CARD_SELECTOR)})).map((link) => ({
+  href: link.getAttribute('href') || '',
+  text: link.textContent || '',
+  imgAlt: link.querySelector('img')?.getAttribute('alt') || null,
+  ariaLabel: link.getAttribute('aria-label') || null,
+})))()`;
+
+const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
+  const main = document.querySelector('[role="main"]') || document.body;
+  const title = main.querySelector('h1')?.textContent?.trim() || 'Unknown Item';
+  const bodyText = document.body.textContent || '';
+  const priceMatch = bodyText.match(/([\\d\\s.,]+)\\s*(?:€|EUR|USD|\\$)/i) || bodyText.match(/(?:[$€]\\s*)([\\d\\s.,]+)/i);
+  const description = Array.from(main.querySelectorAll('div')).map((element) => (element.textContent || '').trim()).find((text) => text.length > 50 && text.length < 500 && !text.includes('€') && text.split(' ').length > 5);
+  const locationLink = Array.from(main.querySelectorAll('a[href*="/marketplace/"]')).map((element) => (element.textContent || '').trim()).find((text) => /[\\p{L}\\s'’-]+,\\s*[A-Z]{2,3}/u.test(text));
+  const seller = Array.from(main.querySelectorAll('a[href*="/marketplace/profile/"]')).map((element) => ({
+    id: (element.getAttribute('href') || '').match(/\\/marketplace\\/profile\\/(\\d+)/)?.[1] || '',
+    name: (element.textContent || '').trim(),
+  })).find((candidate) => candidate.name && !candidate.name.includes('Informations vendeur')) || { id: '', name: 'Unknown Seller' };
+  return {
+    title,
+    price: priceMatch?.[1] || 0,
+    currency: 'EUR',
+    location: locationLink || 'Unknown Location',
+    description,
+    images: Array.from(main.querySelectorAll('img')).map((image) => image.getAttribute('src') || '').filter(Boolean).slice(0, 5),
+    seller,
+  };
+})()`;
+
+export class MarketplaceManager {
+  constructor(
+    private readonly browser: BrowserManager = browserManager,
+    private readonly auth: AuthManager = authManager,
+    private readonly now: PageClock = () => new Date(),
+  ) {}
+
+  async search(options: SearchOptions): Promise<Listing[]> {
+    await this.auth.ensureLoggedIn();
+    const page = this.browser.getPage();
+    const url = `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(options.query)}`;
+
+    logger.info(`Searching marketplace for: ${options.query}`);
+    await page.navigate(url);
+    await randomDelay();
+
+    if (options.location) await this.setLocationFilter(page, options.location, options.radius);
+
     try {
-      await page.waitForSelector('[role="main"] a[href*="/marketplace/item/"]', { timeout: 10000 });
+      await page.waitForSelector(RESULTS_SELECTOR, 10000);
     } catch (error) {
       logger.warn('No listings found or page took too long to load');
       return [];
     }
-    
-    // Scroll to load more listings
-    for (let i = 0; i < 3; i++) {
-      await browserManager.humanScroll();
-    }
-    
-    // Extract listings using Playwright locators
-    logger.debug('Extracting listings...');
-    const listings: Listing[] = [];
-    
-    // Find all listing links
-    const links = await page.locator('a[href*="/marketplace/item/"]').all();
-    logger.debug(`Found ${links.length} listing links`);
-    
-    for (const link of links.slice(0, options.limit || 20)) {
-      try {
-        const href = await link.getAttribute('href') || '';
-        const match = href.match(/\/marketplace\/item\/(\d+)/);
-        if (!match || !match[1]) continue;
 
-        const id: string = match[1];
-        
-        // Get the link text which contains all info: "Price Title Location KM"
-        const linkText = await link.textContent() || '';
+    for (let i = 0; i < 3; i += 1) await this.browser.humanScroll();
 
-        // Try to extract price (number followed by €)
-        const priceMatch = linkText.match(/([\d\s]+)\s*€/);
-        let price = 0;
-        if (priceMatch && priceMatch[1]) {
-          const priceStr = priceMatch[1].replace(/\s/g, '');
-          const parsedPrice = parseInt(priceStr, 10);
-          if (!isNaN(parsedPrice)) {
-            price = parsedPrice;
-          }
-        }
+    const snapshots = assertSearchSnapshots(await page.evaluate(SEARCH_SNAPSHOT_EXPRESSION));
+    const limit = options.limit ?? 20;
+    const listings = snapshots
+      .map((snapshot) => normalizeSearchCard(snapshot, this.now()))
+      .filter((listing): listing is Listing => listing !== null)
+      .filter((listing) => options.minPrice === undefined || listing.price >= options.minPrice)
+      .filter((listing) => options.maxPrice === undefined || listing.price <= options.maxPrice)
+      .filter((listing, index, all) => index === all.findIndex((candidate) => candidate.id === listing.id));
 
-        // Extract title and location from image alt text (most reliable)
-        // Format: "Title dans Location" e.g., "1996 BMW dans Saint-Ouen-de-Mimbré, PDL"
-        // Sometimes format is: " dans Location" (no title in search results)
-        let title: string | null = null;
-        let location = 'Unknown Location';
-        
-        const img = await link.locator('img').first();
-        const imgAlt = await img.getAttribute('alt');
-        
-        if (imgAlt && imgAlt.includes(' dans ')) {
-          const parts = imgAlt.split(' dans ');
-          if (parts.length >= 2 && parts[1]) {
-            // Extract location (always present)
-            location = parts[1].trim();
-            
-            // Extract title if present (parts[0] will be empty string if no title)
-            const possibleTitle = parts[0]?.trim();
-            if (possibleTitle) {
-              title = possibleTitle;
-            }
-            // If no title in search results, title remains null
-          }
-        }
-        
-        // Fallback: try aria-label if img alt didn't work
-        if (title === null) {
-          const ariaLabel = await link.getAttribute('aria-label');
-          if (ariaLabel && ariaLabel.includes(' dans ')) {
-            const parts = ariaLabel.split(' dans ');
-            if (parts.length >= 2 && parts[1]) {
-              location = parts[1].trim();
-              const possibleTitle = parts[0]?.trim();
-              if (possibleTitle) {
-                title = possibleTitle;
-              }
-            }
-          }
-        }
-        
-        // Last resort: try to extract from link text
-        if (title === null) {
-          // Try to extract location (pattern: City, REGION)
-          const locationMatch = linkText.match(/([\p{L}\s'-]+?,\s*[A-Z]{2,3})(?=\d|\s*K\s*km|$)/u);
-          if (locationMatch && locationMatch[1]) {
-            location = locationMatch[1].trim();
-            
-            // Try to extract title from before location
-            const locationStart = linkText.indexOf(locationMatch[1]);
-            const beforeLocation = linkText.substring(0, locationStart).trim();
-            const titleCandidate = beforeLocation.replace(/^[\d\s]+\s*€\s*/g, '').trim();
-            if (titleCandidate) {
-              title = titleCandidate;
-            }
-          }
-        }
-
-        listings.push({
-          id,
-          title: title as string,
-          price,
-          currency: 'EUR',
-          location,
-          images: [],
-          seller: { id: '', name: 'Unknown' },
-          url: `https://facebook.com${href.split('?')[0]}`,
-          postedAt: new Date(),
-        });
-      } catch (e) {
-        logger.error(e, 'Failed to extract listing');
-      }
-    }
-    
-    logger.info(`Extracted ${listings.length} listings`);
-    
-    // Remove duplicates
-    const uniqueListings = listings.filter((listing, index, self) => 
-      index === self.findIndex(l => l.id === listing.id)
-    );
-    
-    return uniqueListings.slice(0, options.limit || 20);
+    return listings.slice(0, limit);
   }
 
   async getListing(id: string): Promise<Listing | null> {
-    await authManager.ensureLoggedIn();
-    const page = browserManager.getPage();
-    
+    await this.auth.ensureLoggedIn();
+    const page = this.browser.getPage();
     const url = `https://www.facebook.com/marketplace/item/${id}`;
+
     logger.info(`Fetching listing: ${id}`);
-    
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.navigate(url);
     } catch (error) {
       logger.warn('Navigation timeout, continuing anyway...');
     }
     await randomDelay();
-    
-    // Wait for content to load - use a more lenient approach
+
     let contentFound = false;
-    for (let i = 0; i < 3; i++) {
-      const hasTitle = await page.locator('h1').count() > 0;
-      const hasContent = await page.locator('[role="main"], div[role="dialog"]').count() > 0;
-      
-      if (hasTitle || hasContent) {
+    for (let i = 0; i < 3; i += 1) {
+      const [hasTitle, hasContent] = await Promise.all([
+        page.getCount('h1'),
+        page.getCount('[role="main"], div[role="dialog"]'),
+      ]);
+      if (hasTitle > 0 || hasContent > 0) {
         contentFound = true;
         break;
       }
-      
       await randomDelay();
     }
-    
+
     if (!contentFound) {
       logger.error('Listing content not found');
       return null;
     }
-    
-    // Extract detailed information
-    const listing = await page.evaluate(() => {
-      // Find title in the main content area, not the first h1 on page
-      const mainContent = document.querySelector('[role="main"]') || document.body;
-      const titleEl = mainContent.querySelector('h1');
-      const title = titleEl?.textContent?.trim() || 'Unknown Item';
-      
-      // Try to find price - look for euro symbol since we're on French Facebook
-      const bodyText = document.body.textContent || '';
-      const euroMatch = bodyText.match(/([\d\s]+)\s*€/);
-      const price = euroMatch?.[1] ? parseInt(euroMatch[1].replace(/\s/g, ''), 10) : 0;
-      
-      // Find description - look for longer text blocks in the main content
-      const descriptionEl = Array.from(mainContent.querySelectorAll('div')).find(el => {
-        const text = el.textContent || '';
-        return text.length > 50 && text.length < 500 && 
-               !el.querySelector('h1') && 
-               !text.includes('€') &&
-               text.split(' ').length > 5;
-      });
-      const description = descriptionEl?.textContent?.trim();
-      
-      // Find location - look for link with location or pattern City, REGION
-      // French regions can be 2-3 uppercase letters
-      const locationLink = mainContent.querySelector('a[href*="/marketplace/"]') as HTMLAnchorElement | null;
-      let location = 'Unknown Location';
-      if (locationLink) {
-        const locationText = locationLink.textContent?.trim();
-        if (locationText && locationText.match(/[\p{L}\s'-]+,\s*[A-Z]{2,3}/u)) {
-          location = locationText;
-        }
-      }
-      
-      // Extract images from main content only
-      const images = Array.from(mainContent.querySelectorAll('img'))
-        .map(img => img.src)
-        .filter(src => src && src.includes('fbcdn.net'))
-        .slice(0, 5);
-      
-      // Find seller info - look for profile links with actual names (not "Informations vendeur")
-      const sellerLinks = Array.from(mainContent.querySelectorAll('a[href*="/marketplace/profile/"]')) as HTMLAnchorElement[];
-      // Filter out links that just say "Informations vendeur(se)"
-      const sellerLink = sellerLinks.find(a => {
-        const text = a.textContent?.trim() || '';
-        return text && text.length > 0 && !text.includes('Informations vendeur');
-      });
-      
-      const sellerName = sellerLink?.textContent?.trim() || 'Unknown Seller';
-      const sellerIdMatch = sellerLink?.href.match(/\/marketplace\/profile\/(\d+)/);
-      const sellerId = sellerIdMatch ? sellerIdMatch[1] : '';
-      
-      return {
-        title,
-        price,
-        currency: 'EUR',
-        location,
-        description,
-        images,
-        seller: {
-          id: sellerId,
-          name: sellerName,
-        },
-      };
-    });
-    
-    return {
-      id,
-      ...listing,
-      url,
-      postedAt: new Date(),
-    } as Listing;
+
+    const snapshot = assertDetailsSnapshot(await page.evaluate<ListingDetailsSnapshot>(DETAILS_SNAPSHOT_EXPRESSION));
+    return normalizeDetails(snapshot, id, url, this.now());
   }
 
-  private async setLocationFilter(location: string, radius?: number): Promise<void> {
-    const page = browserManager.getPage();
-    
+  private async setLocationFilter(page: BrowserPage, location: string, radius?: number): Promise<void> {
     logger.info(`Setting location filter to: ${location}`);
-    
+
     try {
       await randomDelay(2000);
-      
-      // Wait for the main content to load
-      await page.waitForSelector('[role="main"]', { timeout: 10000 });
-      await randomDelay(1000);
-      
-      // Use getByRole which works best with exact text matching
-      // The button contains the location name and "km" or "mi"
-      const locationButton = page.getByRole('button', { name: /Angers|San Francisco|Paris|London|New York|Los Angeles/i }).first();
-      
-      const isVisible = await locationButton.isVisible().catch(() => false);
-      
-      if (isVisible) {
-        await locationButton.click();
-      } else {
-        // Fallback: try a more generic selector that looks for buttons with km/mi
-        const fallbackButton = page.locator('button').filter({ hasText: /km|kilomètres|miles/i }).first();
-        await fallbackButton.click();
-      }
-      
+      await page.waitForSelector('[role="main"]', 10000);
+
+      const clicked = await page.evaluate<boolean>(clickButtonByTextExpression('Angers|San Francisco|Paris|London|New York|Los Angeles|km|miles'));
+      if (!clicked) throw new Error('Marketplace location button not found');
+
       await randomDelay(2000);
-      
-      // Wait for the location dialog - look specifically for "Changer le lieu"
-      const dialog = page.locator('div[role="dialog"]:has(h2:has-text("Changer le lieu"))');
-      await dialog.waitFor({ state: 'visible', timeout: 10000 });
-      
-      // Fill location
-      const locationCombobox = dialog.locator('input[role="combobox"]').first();
-      await locationCombobox.fill(location);
+      await page.waitForSelector(LOCATION_DIALOG_SELECTOR, 10000);
+      await page.fill(LOCATION_INPUT_SELECTOR, location);
       await randomDelay(3000);
-      
-      // Wait for suggestions and select the first one
-      // Try multiple selector strategies
-      let suggestion = page.locator('[role="option"]').first();
-      let hasSuggestions = await suggestion.count() > 0;
-      
-      if (!hasSuggestions) {
-        // Try ul/li list selector
-        suggestion = dialog.locator('ul li').first();
-        hasSuggestions = await suggestion.count() > 0;
+
+      const suggestionSelector = '[role="option"], div[role="dialog"] ul li';
+      if (await page.getCount(suggestionSelector) > 0) {
+        await page.click(`${suggestionSelector}:first-child`);
       }
-      
-      if (!hasSuggestions) {
-        // Try clicking in the box to trigger autocomplete
-        await locationCombobox.click();
-        await randomDelay(2000);
-        suggestion = page.locator('[role="option"]').first();
-        hasSuggestions = await suggestion.count() > 0;
-      }
-      
-      if (hasSuggestions) {
-        await suggestion.waitFor({ state: 'visible', timeout: 5000 });
-        await suggestion.click();
-      } else {
-        logger.warn('No suggestions found for location, proceeding anyway');
-      }
-      await randomDelay(2000);
-      
-      // Verify location is in the field - if not, try selecting again
-      const locationValue = await locationCombobox.inputValue();
-      
+
+      const locationValue = await page.evaluate<string>(`document.querySelector(${JSON.stringify(LOCATION_INPUT_SELECTOR)})?.value || ''`);
       if (!locationValue.toLowerCase().includes(location.toLowerCase())) {
-        await locationCombobox.fill(location);
-        await randomDelay(2000);
-        await suggestion.click();
-        await randomDelay(2000);
+        await page.fill(LOCATION_INPUT_SELECTOR, location);
+        if (await page.getCount(suggestionSelector) > 0) await page.click(`${suggestionSelector}:first-child`);
       }
-      
-      // Set radius if specified
-      if (radius !== undefined) {
-        await this.setRadiusInDialog(dialog, radius);
-      }
-      
-      // Click Apply - use global button selector
-      await page.getByRole('button', { name: /Appliquer|Apply/i }).click();
+
+      if (radius !== undefined) await this.setRadiusInDialog(page, radius);
+      const applied = await page.evaluate<boolean>(clickButtonByTextExpression('Appliquer|Apply'));
+      if (!applied) throw new Error('Marketplace location apply button not found');
       await randomDelay(3000);
-      
-      logger.info(`Location filter applied successfully`);
     } catch (error) {
       logger.error(error, 'Failed to set location filter');
     }
   }
-  
-  private async setRadiusInDialog(dialog: any, radius: number): Promise<void> {
-    const page = browserManager.getPage();
-    
-    // Look for the radius dropdown in the dialog
-    // It could be a select element or a button that opens a dropdown
-    const radiusSelect = dialog.locator('select').first();
-    const radiusButton = dialog.locator('button[role="combobox"]').first();
-    
-    const hasSelect = await radiusSelect.count() > 0;
-    const hasButton = await radiusButton.count() > 0;
-    
-    if (hasSelect) {
-      // Select the radius - Facebook uses km values like 10, 25, 50, 100, 250
-      const radiusKm = radius <= 10 ? '10' : radius <= 25 ? '25' : radius <= 50 ? '50' : radius <= 100 ? '100' : '250';
-      await radiusSelect.selectOption(radiusKm);
+
+  private async setRadiusInDialog(page: BrowserPage, radius: number): Promise<void> {
+    const radiusKm = radius <= 10 ? '10' : radius <= 25 ? '25' : radius <= 50 ? '50' : radius <= 100 ? '100' : '250';
+    if (await page.getCount(RADIUS_SELECT_SELECTOR) > 0) {
+      await page.select(RADIUS_SELECT_SELECTOR, radiusKm);
+      return;
+    }
+
+    if (await page.getCount(RADIUS_BUTTON_SELECTOR) > 0) {
+      await page.click(RADIUS_BUTTON_SELECTOR);
       await randomDelay(1000);
-    } else if (hasButton) {
-      // Click to open radius dropdown
-      await radiusButton.click();
-      await randomDelay(1000);
-      
-      // Find the option matching our radius
-      const radiusOption = page.locator(`[role="option"]:has-text("${radius} km")`).first();
-      const hasOption = await radiusOption.count() > 0;
-      
-      if (hasOption) {
-        await radiusOption.click();
-      } else {
-        // Try common radius values
-        const options = ['10', '25', '50', '100', '250'];
-        const closest = options.reduce((prev, curr) => 
-          Math.abs(parseInt(curr) - radius) < Math.abs(parseInt(prev) - radius) ? curr : prev
-        );
-        const closestOption = page.locator(`[role="option"]:has-text("${closest}")`).first();
-        await closestOption.click();
-      }
-      await randomDelay(1000);
+      const clicked = await page.evaluate<boolean>(`(() => {
+        const wanted = ${JSON.stringify(radiusKm)};
+        const option = Array.from(document.querySelectorAll('[role="option"]')).find((candidate) => (candidate.textContent || '').includes(wanted));
+        if (!option) return false;
+        option.click();
+        return true;
+      })()`);
+      if (!clicked) logger.warn(`No radius option found for ${radiusKm} km`);
     }
   }
 }
