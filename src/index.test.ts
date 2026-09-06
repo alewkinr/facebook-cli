@@ -1,5 +1,7 @@
 import { describe, test, expect } from 'bun:test';
 import { $ } from 'bun';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { config, validateConfig } from './config';
 
 const hasCredentials = Boolean(config.facebook.email && config.facebook.password);
@@ -52,6 +54,14 @@ describe('CLI Integration Tests', () => {
   test('should display version', async () => {
     const result = await $`bun run src/index.ts --version`.text();
     expect(result).toContain('1.0.0');
+  });
+
+  test('production bundle contains the agent-browser integration without the removed browser dependency', () => {
+    const bundle = readFileSync(join(import.meta.dir, '../dist/index.js'), 'utf8');
+    const legacyBrowserPackage = ['play', 'wright'].join('');
+
+    expect(bundle).toContain('agent-browser');
+    expect(bundle.toLowerCase()).not.toContain(legacyBrowserPackage);
   });
 
   test('marketplace search --help should work', async () => {

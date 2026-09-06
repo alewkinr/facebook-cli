@@ -1,7 +1,7 @@
 ---
 name: skills
-description: Use when operating, troubleshooting, or integrating this repository's Facebook Marketplace CLI, including search and listing commands, Bun/Playwright setup, Facebook authentication, JSON or Markdown output, and secure session-cookie persistence. Do not use for Messenger workflows; those commands and internals were removed.
-compatibility: Requires Bun, Playwright Chromium, network access, and Facebook credentials. Browser automation and secure persistent sessions are supported on POSIX systems; secure cookie persistence is disabled on Windows.
+description: Use when operating, troubleshooting, or integrating this repository's Facebook Marketplace CLI, including search and listing commands, Bun/agent-browser setup, Facebook authentication, JSON or Markdown output, and secure session-cookie persistence. Do not use for Messenger workflows; those commands and internals were removed.
+compatibility: Requires Bun, the pinned agent-browser browser runtime, network access, and Facebook credentials. Browser automation and secure persistent sessions are supported on POSIX systems; secure cookie persistence is disabled on Windows.
 license: MIT
 ---
 
@@ -11,11 +11,12 @@ Operate the repository's browser-automation CLI for Marketplace searches and lis
 
 ## Prepare the checkout
 
-From the repository root, install dependencies and Chromium:
+From the repository root, install dependencies and the agent-browser browser runtime:
 
 ```bash
 bun install
-bunx playwright install chromium
+bun run browser:install
+bun run browser:doctor
 ```
 
 Set credentials in an uncommitted `.env` file:
@@ -127,16 +128,16 @@ Do not interpret an empty result as proof that no matching listings exist. It ca
 The CLI attempts this flow:
 
 1. Validate `FACEBOOK_EMAIL` and `FACEBOOK_PASSWORD`.
-2. Launch Playwright Chromium and load saved cookies.
+2. Launch an agent-browser session and load saved cookies.
 3. Check whether the session is authenticated.
 4. Log in with credentials when necessary.
 5. Save refreshed cookies for later commands.
 
 If Facebook presents 2FA, a checkpoint, CAPTCHA, consent UI, or a changed login form, rerun with `--headed` and complete only authorized account steps. Do not bypass account-security controls.
 
-`--headed` is the reliable headless-mode override. `FACEBOOK_HEADLESS` is currently parsed by configuration but does not control the launched browser. `FACEBOOK_SLOW_MO` does control Playwright's action delay.
+`--headed` is the reliable headless-mode override. `FACEBOOK_HEADLESS` is currently parsed by configuration but does not control the launched browser. `FACEBOOK_SLOW_MO` adds a TypeScript-side action delay; the adapter itself has no browser-launch slow-motion setting.
 
-The browser uses random one-to-five-second waits and human-like scrolling, but its viewport and user agent are fixed. Do not claim stealth plugins, user-agent rotation, viewport randomization, or guaranteed avoidance of detection.
+The browser uses random one-to-five-second waits and human-like scrolling, but its viewport and user agent are fixed. These measures do not guarantee avoidance of detection or bypass Facebook security controls.
 
 ## Session-cookie security
 
@@ -155,7 +156,7 @@ Treat `cookies.json` as an account credential. Never include it in prompts, logs
 
 ## Troubleshoot
 
-- Missing Chromium: run `bunx playwright install chromium`.
+- Missing browser runtime: run `bun run browser:install`, then `bun run browser:doctor`.
 - Missing credentials: set both required variables in `.env` or the process environment.
 - Login failure or security challenge: retry with `--headed`.
 - Timeout or empty output: inspect the headed browser and current Facebook UI before changing selectors.
@@ -172,7 +173,7 @@ bun run typecheck
 bun run build
 ```
 
-The full suite contains live Marketplace E2E tests. Report credential-guarded, network-blocked, or otherwise unexecuted E2E coverage separately from passing local tests. Never expose credentials or session contents in test output.
+The full suite contains live Marketplace E2E tests. Report credential-guarded, network-blocked, or otherwise unexecuted E2E coverage separately from passing local tests. Credentialed tests must show an explicit skip reason when credentials are absent. Never expose credentials or session contents in test output.
 
 ## Boundaries
 

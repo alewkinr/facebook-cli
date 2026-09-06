@@ -1,12 +1,12 @@
 # Facebook CLI - Agent Context
 
 ## Project Overview
-A headless CLI tool built with Bun for exploring Facebook Marketplace using browser automation (Playwright).
+A headless CLI tool built with Bun for exploring Facebook Marketplace using the pinned agent-browser CLI.
 
 ## Technology Stack
 - **Runtime**: Bun (latest)
 - **CLI Framework**: @bunli/core
-- **Browser Automation**: Playwright with stealth plugins
+- **Browser Automation**: Project-local agent-browser executable
 - **Authentication**: Auto-login with credentials from .env
 - **Testing**: Bun's built-in test runner with actual browser tests
 - **Output Formats**: JSON and Markdown (for LLM consumption)
@@ -34,12 +34,11 @@ facebook-cli listing --id <id>
 3. Save new session cookies for reuse
 4. Continue with command execution
 
-### Anti-Detection Measures
-- Playwright with puppeteer-extra-plugin-stealth
+### Browser pacing and session safety
+- Unique agent-browser sessions with explicit headed mode and secure cookie handling
 - Random delays (1-5 seconds) between actions
 - Human-like scrolling behavior
 - Session persistence to reduce login frequency
-- User agent rotation
 
 ## Environment Variables
 ```bash
@@ -88,7 +87,8 @@ src/
   commands/
     marketplace.ts      # Marketplace commands
   lib/
-    browser.ts          # Playwright browser manager
+    agent-browser.ts    # agent-browser process adapter
+    browser.ts          # browser session and cookie manager
     auth.ts             # Authentication & session handling
     marketplace.ts      # Marketplace scraping logic
     utils.ts            # Utility functions

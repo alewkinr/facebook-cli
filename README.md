@@ -1,6 +1,6 @@
 # Facebook CLI
 
-A headless CLI tool for exploring Facebook Marketplace using browser automation (Playwright).
+A headless CLI tool for exploring Facebook Marketplace using the pinned `agent-browser` CLI.
 
 ## Features
 
@@ -20,8 +20,9 @@ cd facebook-cli
 # Install dependencies
 bun install
 
-# Install Playwright browsers
-bunx playwright install chromium
+# Install the agent-browser-managed browser
+bun run browser:install
+bun run browser:doctor
 
 # Copy environment file
 cp .env.example .env
@@ -74,7 +75,9 @@ Create a `.env` file in the project root:
 ```bash
 FACEBOOK_EMAIL=your-email@example.com
 FACEBOOK_PASSWORD=your-password
-FACEBOOK_SESSION_DIR=~/.config/facebook-cli/sessions
+# Optional: set an absolute path for isolated tests. If omitted, the secure
+# default is ~/.config/facebook-cli/sessions.
+# FACEBOOK_SESSION_DIR=/private/tmp/facebook-cli-test-session
 FACEBOOK_HEADLESS=true
 FACEBOOK_SLOW_MO=0
 ```
@@ -127,16 +130,35 @@ bun test --watch
 bun test src/lib/browser.test.ts
 ```
 
-**Note:** The full suite includes live Facebook E2E tests and requires `FACEBOOK_EMAIL`, `FACEBOOK_PASSWORD`, network access, Playwright Chromium, and a writable `FACEBOOK_SESSION_DIR`. Only tests with an explicit credential guard skip automatically when credentials are absent.
+**Note:** The full suite includes live Facebook E2E tests and requires `FACEBOOK_EMAIL`, `FACEBOOK_PASSWORD`, network access, an installed agent-browser browser, and a writable `FACEBOOK_SESSION_DIR`. Credentialed tests are explicitly skipped, with their reasons shown in test output, when credentials are absent. Use an isolated absolute session directory for local test runs:
 
-## Anti-Detection Measures
+```bash
+FACEBOOK_SESSION_DIR=/private/tmp/facebook-cli-test-session bun test
+```
 
-The CLI includes several measures to avoid detection:
+## Browser behavior
+
+The CLI uses the project-local `agent-browser` executable at the exact version pinned in `package.json`. It starts a unique, non-persistent browser session for each command, uses a fixed desktop viewport and user agent, and preserves the configured human-like delays and scrolling. These measures do not guarantee avoidance of detection or bypass Facebook security controls.
+
+## Session and cookie security
+
+The canonical `cookies.json` remains the source of session state. The adapter maps supported cookie attributes explicitly and preserves the existing owner-only directory/file checks, ACL cleanup, atomic replacement, and `0600` file mode. Partitioned cookies are not representable by the current agent-browser cookie model; they are omitted from injection and reported only as an aggregate count. The source cookie file is replaced only after authentication succeeds.
+
+Never put credentials or cookies in shell arguments, logs, prompts, or shared artifacts. `agent-browser` is trusted in Bun because its required lifecycle script installs its browser runtime; no other dependency lifecycle scripts are trusted.
+
+## Browser diagnostics
+
+```bash
+bun run browser:install
+bun run browser:doctor
+```
+
+If the doctor check reports a missing browser, rerun `bun run browser:install`. For login challenges, rerun a command with `--headed` and complete only authorized account steps. Do not bypass 2FA, CAPTCHA, checkpoint, or consent controls.
+
+The CLI includes several measures to reduce unnecessary automation bursts:
 - Random delays (1-5 seconds) between actions
 - Human-like scrolling behavior
 - Session persistence to reduce login frequency
-- User agent rotation
-- Viewport randomization
 
 ## Architecture
 
@@ -145,7 +167,8 @@ src/
   commands/
     marketplace.ts    # Marketplace commands
   lib/
-    browser.ts        # Playwright browser manager
+    agent-browser.ts  # agent-browser process adapter
+    browser.ts        # browser session and cookie manager
     auth.ts           # Authentication & session handling
     marketplace.ts    # Marketplace scraping logic
     utils.ts          # Utility functions

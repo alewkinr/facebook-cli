@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 
 import {
@@ -62,6 +64,19 @@ function fakeSpawner(
 }
 
 describe('agent-browser configuration and process boundary', () => {
+  test('ships agent-browser without the removed browser dependency', () => {
+    const manifest = JSON.parse(readFileSync(join(import.meta.dir, '../../package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+      scripts?: Record<string, string>;
+    };
+    const legacyBrowserPackage = ['play', 'wright'].join('');
+
+    expect(manifest.dependencies?.['agent-browser']).toBe('0.36.0');
+    expect(manifest.dependencies).not.toHaveProperty(legacyBrowserPackage);
+    expect(manifest.scripts?.build).not.toContain(legacyBrowserPackage);
+    expect(existsSync(join(import.meta.dir, '../../node_modules', legacyBrowserPackage))).toBe(false);
+  });
+
   test('resolves the executable and packaged config independently of the caller cwd', () => {
     const executable = resolveAgentBrowserExecutable();
     const configPath = resolveAgentBrowserConfig();

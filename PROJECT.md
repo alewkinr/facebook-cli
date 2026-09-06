@@ -18,7 +18,7 @@ A command-line interface for automating Facebook Marketplace browsing using brow
 
 ### Phase 1: Core Infrastructure
 - [ ] Bunli CLI framework setup
-- [ ] Playwright browser automation
+- [x] agent-browser browser automation
 - [ ] Configuration management (.env support)
 - [ ] Session persistence
 - [ ] Logging system
@@ -43,8 +43,7 @@ A command-line interface for automating Facebook Marketplace browsing using brow
 {
   "dependencies": {
     "@bunli/core": "latest",
-    "playwright": "latest",
-    "puppeteer-extra-plugin-stealth": "latest",
+    "agent-browser": "0.36.0",
     "zod": "latest",
     "dotenv": "latest"
   },
@@ -56,11 +55,11 @@ A command-line interface for automating Facebook Marketplace browsing using brow
 ```
 
 ### Browser Configuration
-- **Engine**: Chromium (via Playwright)
+- **Engine**: Chromium (managed by agent-browser)
 - **Mode**: Headless (default), can be overridden with `--headed` flag
 - **Viewport**: 1920x1080
-- **User Agent**: Rotate between common desktop browsers
-- **Stealth**: Enabled with puppeteer-extra-plugin-stealth
+- **User Agent**: Fixed desktop user agent configured by the CLI
+- **Session**: Unique non-persistent agent-browser session per command
 
 ## Command Line Options
 
@@ -68,13 +67,12 @@ A command-line interface for automating Facebook Marketplace browsing using brow
 All commands support:
 - `--headed` - Show browser window (headless mode off)
 
-### Anti-Detection Strategy
+### Browser pacing strategy
 1. Random delays (1000-5000ms) between actions
 2. Human-like mouse movements
 3. Natural scrolling patterns
-4. Random viewport adjustments
-5. Cookie persistence between sessions
-6. Request rate limiting (max 1 req/3 seconds)
+4. Cookie persistence between sessions
+5. Request rate limiting (max 1 req/3 seconds)
 
 ## Data Models
 
@@ -137,7 +135,7 @@ facebook-cli listing --id <listing-id> --format markdown
 - Output validation
 
 ### Test Requirements
-- Use actual browser (not mocked)
+- Use the actual local agent-browser executable (not a browser API mock)
 - Test with real Facebook interactions
 - Validate output formats
 - Test error scenarios

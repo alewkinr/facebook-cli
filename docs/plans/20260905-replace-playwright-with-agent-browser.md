@@ -177,15 +177,15 @@ After Task 4, stop at a confirmation gate. Present Ramil with the dependency dif
 - Modify: `skills/SKILL.md`
 - Modify: `dist/index.js`
 
-- [ ] After explicit confirmation, remove Playwright with `rtk bun remove playwright` and inspect the resulting manifest and lockfile changes without disturbing pre-existing user hunks.
-- [ ] Delete any temporary Playwright-only test utilities or migration scaffolding.
-- [ ] Add dependency assertions proving the shipped package uses agent-browser and does not declare, import, bundle, or resolve Playwright.
-- [ ] Update installation, browser-download, troubleshooting, authentication, headed-mode, and test instructions for agent-browser.
-- [ ] Document the trusted lifecycle-script rationale, isolated session-directory test convention, explicit credentialed-test skips, and cookie-partition limitation.
-- [ ] Remove obsolete Playwright and stealth-plugin claims from active documentation.
-- [ ] Rebuild the distributable and rerun CLI output regression tests.
-- [ ] Scan the active project, excluding Git metadata, Ralphex state, and historical plans, and require zero Playwright references.
-- [ ] Run the full test suite, type checking, linting when configured, and the production build; all checks must pass before Task 6.
+- [x] After explicit confirmation, remove Playwright with `rtk bun remove playwright` and inspect the resulting manifest and lockfile changes without disturbing pre-existing user hunks.
+- [x] Delete any temporary Playwright-only test utilities or migration scaffolding.
+- [x] Add dependency assertions proving the shipped package uses agent-browser and does not declare, import, bundle, or resolve Playwright.
+- [x] Update installation, browser-download, troubleshooting, authentication, headed-mode, and test instructions for agent-browser.
+- [x] Document the trusted lifecycle-script rationale, isolated session-directory test convention, explicit credentialed-test skips, and cookie-partition limitation.
+- [x] Remove obsolete Playwright and stealth-plugin claims from active documentation.
+- [x] Rebuild the distributable and rerun CLI output regression tests.
+- [x] Scan the active project, excluding Git metadata, Ralphex state, and historical plans, and require zero Playwright references.
+- [x] Run the full test suite, type checking, linting when configured, and the production build; all checks must pass before Task 6.
 
 ### Task 6: Verify acceptance criteria
 
