@@ -15,6 +15,7 @@ export const config = {
   },
   runtime: {
     headless: true, // Will be overridden by --headed flag
+    disableDelays: false, // Test hook for deterministic browser-flow coverage
   },
   browser: {
     viewport: { width: 1920, height: 1080 },

@@ -83,15 +83,15 @@ Regression coverage will be strengthened before the migration. Playwright will r
 - Modify: `src/e2e/marketplace.e2e.test.ts`
 - Modify: `src/index.test.ts`
 
-- [ ] Add deterministic page and locator doubles covering login detection, successful login, checkpoint handling, failed authentication, navigation, search parsing, listing details, radius handling, and empty-result behavior.
-- [ ] Freeze or inject time and randomness where required so regression expectations are stable.
-- [ ] Add coverage for headed-mode propagation, browser initialization, cookie loading, authenticated cookie replacement, and deterministic close behavior.
-- [ ] Retain and extend the existing ownership, symlink, ACL, atomic-write, and file-mode cookie-storage tests.
-- [ ] Replace credential-related early returns with explicit test skips whose reasons are visible in test output.
-- [ ] Remove caught-and-ignored failures so any test that runs either passes or fails truthfully.
-- [ ] Lock down CLI help, validation, JSON output, Markdown output, and error-exit behavior.
-- [ ] Run the full test suite with an isolated `FACEBOOK_SESSION_DIR`; all tests must pass before Task 2.
-- [ ] Run type checking and the production build; both must pass before Task 2.
+- [x] Add deterministic page and locator doubles covering login detection, successful login, checkpoint handling, failed authentication, navigation, search parsing, listing details, radius handling, and empty-result behavior.
+- [x] Freeze or inject time and randomness where required so regression expectations are stable.
+- [x] Add coverage for headed-mode propagation, browser initialization, cookie loading, authenticated cookie replacement, and deterministic close behavior.
+- [x] Retain and extend the existing ownership, symlink, ACL, atomic-write, and file-mode cookie-storage tests.
+- [x] Replace credential-related early returns with explicit test skips whose reasons are visible in test output.
+- [x] Remove caught-and-ignored failures so any test that runs either passes or fails truthfully.
+- [x] Lock down CLI help, validation, JSON output, Markdown output, and error-exit behavior.
+- [x] Run the full test suite with an isolated `FACEBOOK_SESSION_DIR`; all tests must pass before Task 2.
+- [x] Run type checking and the production build; both must pass before Task 2.
 
 ### Task 2: Add and validate the agent-browser adapter alongside Playwright
 

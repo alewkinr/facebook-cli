@@ -1,6 +1,8 @@
 import { config } from '../config';
 
 export function randomDelay(fixedDelay?: number): Promise<void> {
+  if (config.runtime.disableDelays) return Promise.resolve();
+
   const delay = fixedDelay ?? Math.floor(
     Math.random() * (config.delays.max - config.delays.min + 1) + config.delays.min
   );

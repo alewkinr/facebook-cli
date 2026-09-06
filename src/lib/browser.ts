@@ -18,6 +18,8 @@ import { dirname, join } from 'path';
 import { randomDelay } from './utils';
 import logger from './logger';
 
+type BrowserFactory = Pick<typeof chromium, 'launch'>;
+
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
@@ -123,6 +125,8 @@ export class BrowserManager {
   private browser: Browser | null = null;
   private page: Page | null = null;
 
+  constructor(private readonly browserFactory: BrowserFactory = chromium) {}
+
   setHeadless(headless: boolean): void {
     config.runtime.headless = headless;
   }
@@ -132,7 +136,7 @@ export class BrowserManager {
       return this.page;
     }
 
-    this.browser = await chromium.launch({
+    this.browser = await this.browserFactory.launch({
       headless: config.runtime.headless,
       slowMo: config.facebook.slowMo,
     });

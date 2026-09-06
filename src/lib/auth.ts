@@ -100,7 +100,7 @@ export class AuthManager {
     
     // Wait for navigation with longer timeout
     try {
-      await page.waitForURL(/facebook\.com\/(?!login)/, { timeout: 60000 });
+      await page.waitForURL(/facebook\.com\/(?!login|checkpoint|two_factor|security)/, { timeout: 60000 });
     } catch (error) {
       // Check current URL
       const url = page.url();
