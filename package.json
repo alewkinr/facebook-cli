@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "agent-browser.json",
     "README.md",
     "skills/SKILL.md"
   ],
@@ -20,6 +21,8 @@
     "test:watch": "bun test --watch",
     "typecheck": "tsc --noEmit",
     "lint": "echo 'No linter configured'",
+    "browser:install": "agent-browser install",
+    "browser:doctor": "agent-browser doctor",
     "install:skill": "mkdir -p \"$HOME/.agents/skills/facebook-cli\" && cp skills/SKILL.md \"$HOME/.agents/skills/facebook-cli/SKILL.md\"",
     "prepublishOnly": "bun run build"
   },
@@ -42,9 +45,13 @@
   },
   "dependencies": {
     "@bunli/core": "^0.5.4",
+    "agent-browser": "0.36.0",
     "playwright": "^1.58.2",
     "zod": "^4.3.6"
   },
+  "trustedDependencies": [
+    "agent-browser"
+  ],
   "engines": {
     "node": ">=18.0.0"
   }

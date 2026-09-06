@@ -1,0 +1,473 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { config } from '../config';
+
+export type AgentBrowserCommand = readonly string[];
+
+export type BrowserCookieSameSite = 'Strict' | 'Lax' | 'None';
+
+export interface BrowserCookie {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  expires?: number;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: BrowserCookieSameSite;
+  url?: string;
+  partitionKey?: string;
+}
+
+export interface CookieCommandMapping {
+  commands: AgentBrowserCommand[];
+  omittedPartitioned: number;
+}
+
+export interface AgentBrowserLaunchOptions {
+  executablePath?: string;
+  configPath?: string;
+  session?: string;
+  headed?: boolean;
+  userAgent?: string;
+  viewport?: { width: number; height: number };
+  timeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
+  spawnImpl?: SpawnFunction;
+}
+
+export interface AgentBrowserProcessResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+export interface SpawnedProcess {
+  stdin: ChildProcessWithoutNullStreams['stdin'];
+  stdout: ChildProcessWithoutNullStreams['stdout'];
+  stderr: ChildProcessWithoutNullStreams['stderr'];
+  once(event: 'error' | 'close', listener: (...args: any[]) => void): this;
+  kill(signal?: NodeJS.Signals): boolean;
+}
+
+export type SpawnFunction = (
+  command: string,
+  args: readonly string[],
+  options: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    stdio: ['pipe', 'pipe', 'pipe'];
+  },
+) => SpawnedProcess;
+
+const ALLOWED_CHILD_ENVIRONMENT = new Set([
+  'CI',
+  'HOME',
+  'LANG',
+  'LC_ALL',
+  'LOGNAME',
+  'PATH',
+  'SHELL',
+  'TERM',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'TZ',
+  'USER',
+  'XDG_CACHE_HOME',
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+]);
+
+const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+function sanitizeOutput(output: string, secrets: readonly string[]): string {
+  return secrets.reduce((sanitized, secret) => {
+    if (!secret) return sanitized;
+    return sanitized.split(secret).join('[REDACTED]');
+  }, output);
+}
+
+function formatCommandFailure(result: AgentBrowserProcessResult, secrets: readonly string[]): string {
+  const detail = sanitizeOutput(result.stderr || result.stdout, secrets).trim();
+  return detail
+    ? `agent-browser batch failed (exit ${result.exitCode}): ${detail}`
+    : `agent-browser batch failed (exit ${result.exitCode})`;
+}
+
+function readJsonFile(path: string): unknown {
+  return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function unwrapBatchValue(value: unknown): unknown {
+  if (Array.isArray(value) && value.length === 1) return unwrapBatchValue(value[0]);
+  if (!isObject(value)) return value;
+  if ('result' in value) return unwrapBatchValue(value.result);
+  if ('data' in value) return unwrapBatchValue(value.data);
+  if ('value' in value) return unwrapBatchValue(value.value);
+  return value;
+}
+
+function readCommandField(value: unknown, field: string): unknown {
+  const unwrapped = unwrapBatchValue(value);
+  return isObject(unwrapped) && field in unwrapped ? unwrapped[field] : unwrapped;
+}
+
+export function validateSessionId(session: string): string {
+  if (!SESSION_ID_PATTERN.test(session)) {
+    throw new Error(
+      'agent-browser session must start with a letter or number and contain only letters, numbers, dots, underscores, or hyphens',
+    );
+  }
+  return session;
+}
+
+export function createSessionId(prefix = 'facebook-cli'): string {
+  const safePrefix = prefix.replace(/[^A-Za-z0-9._-]/g, '-').replace(/^[^A-Za-z0-9]+/, '') || 'session';
+  const session = `${safePrefix}-${randomUUID().replaceAll('-', '')}`;
+  return validateSessionId(session.slice(0, 64));
+}
+
+export function buildChildEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const name of ALLOWED_CHILD_ENVIRONMENT) {
+    const value = source[name];
+    if (value !== undefined) environment[name] = value;
+  }
+  return environment;
+}
+
+function findModuleRelativeFile(fileName: string, moduleUrl: string): string {
+  let directory = dirname(fileURLToPath(moduleUrl));
+  for (let depth = 0; depth < 8; depth += 1) {
+    const candidate = join(directory, fileName);
+    if (existsSync(candidate)) return resolve(candidate);
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  throw new Error(`Unable to resolve ${fileName} relative to the adapter module`);
+}
+
+export function resolveAgentBrowserConfig(moduleUrl = import.meta.url): string {
+  return findModuleRelativeFile('agent-browser.json', moduleUrl);
+}
+
+export function resolveAgentBrowserExecutable(): string {
+  const packageJson = createRequire(import.meta.url).resolve('agent-browser/package.json');
+  return resolve(dirname(packageJson), 'bin', 'agent-browser.js');
+}
+
+export function mapCookiesToCommands(cookies: readonly BrowserCookie[]): CookieCommandMapping {
+  const commands: AgentBrowserCommand[] = [];
+  let omittedPartitioned = 0;
+
+  for (const cookie of cookies) {
+    if (cookie.partitionKey !== undefined) {
+      omittedPartitioned += 1;
+      continue;
+    }
+
+    const command = ['cookies', 'set', cookie.name, cookie.value];
+    if (cookie.url) command.push('--url', cookie.url);
+    if (cookie.domain) command.push('--domain', cookie.domain);
+    if (cookie.path) command.push('--path', cookie.path);
+    if (cookie.httpOnly) command.push('--httpOnly');
+    if (cookie.secure) command.push('--secure');
+    if (cookie.sameSite) command.push('--sameSite', cookie.sameSite);
+    if (cookie.expires !== undefined) command.push('--expires', String(cookie.expires));
+    commands.push(command);
+  }
+
+  return { commands, omittedPartitioned };
+}
+
+export class AgentBrowserError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'AgentBrowserError';
+  }
+}
+
+export class AgentBrowserProcessRunner {
+  readonly executablePath: string;
+  readonly configPath: string;
+  readonly session: string;
+  private readonly headed: boolean;
+  private readonly userAgent: string;
+  private readonly timeoutMs: number;
+  private readonly environment: NodeJS.ProcessEnv;
+  private readonly spawnImpl: SpawnFunction;
+
+  constructor(options: AgentBrowserLaunchOptions = {}) {
+    this.executablePath = options.executablePath ?? resolveAgentBrowserExecutable();
+    this.configPath = options.configPath ?? resolveAgentBrowserConfig();
+    this.session = validateSessionId(options.session ?? createSessionId());
+    this.headed = options.headed ?? !config.runtime.headless;
+    this.userAgent = options.userAgent ?? config.browser.userAgent;
+    this.timeoutMs = options.timeoutMs ?? config.browser.timeout;
+    this.environment = buildChildEnvironment(options.env);
+    this.spawnImpl = options.spawnImpl ?? ((command, args, spawnOptions) =>
+      spawn(command, args, spawnOptions) as unknown as SpawnedProcess);
+  }
+
+  buildArguments(jsonOutput: boolean): string[] {
+    return [
+      ...this.buildGlobalArguments(),
+      'batch',
+      '--bail',
+      ...(jsonOutput ? ['--json'] : []),
+    ];
+  }
+
+  private buildGlobalArguments(): string[] {
+    return [
+      '--config',
+      this.configPath,
+      '--session',
+      this.session,
+      '--headed',
+      String(this.headed),
+      '--user-agent',
+      this.userAgent,
+    ];
+  }
+
+  async runObservedBatch(commands: readonly AgentBrowserCommand[]): Promise<unknown> {
+    const result = await this.run(commands, true, []);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(result.stdout);
+    } catch (error) {
+      throw new AgentBrowserError('agent-browser returned malformed JSON', { cause: error });
+    }
+    return parsed;
+  }
+
+  async runSensitiveBatch(
+    commands: readonly AgentBrowserCommand[],
+    secrets: readonly string[] = [],
+  ): Promise<void> {
+    await this.run(commands, false, secrets);
+  }
+
+  async runDirect(command: AgentBrowserCommand, secrets: readonly string[] = []): Promise<void> {
+    if (command.length === 0 || command.some((part) => typeof part !== 'string')) {
+      throw new AgentBrowserError('agent-browser commands must be non-empty string arrays');
+    }
+    await this.runProcess([...this.buildGlobalArguments(), ...command], '', false, secrets);
+  }
+
+  private async run(
+    commands: readonly AgentBrowserCommand[],
+    jsonOutput: boolean,
+    secrets: readonly string[],
+  ): Promise<AgentBrowserProcessResult> {
+    if (commands.length === 0) throw new AgentBrowserError('agent-browser batch cannot be empty');
+    for (const command of commands) {
+      if (command.length === 0 || command.some((part) => typeof part !== 'string')) {
+        throw new AgentBrowserError('agent-browser commands must be non-empty string arrays');
+      }
+    }
+
+    return this.runProcess(this.buildArguments(jsonOutput), JSON.stringify(commands), jsonOutput, secrets);
+  }
+
+  private async runProcess(
+    argumentsList: readonly string[],
+    input: string,
+    jsonOutput: boolean,
+    secrets: readonly string[],
+  ): Promise<AgentBrowserProcessResult> {
+    const child = this.spawnImpl(this.executablePath, argumentsList, {
+      cwd: dirname(this.configPath),
+      env: this.environment,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+
+    const processResult = new Promise<AgentBrowserProcessResult>((resolveResult, reject) => {
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        child.kill('SIGTERM');
+        reject(new AgentBrowserError(`agent-browser batch timed out after ${this.timeoutMs}ms`));
+      }, this.timeoutMs);
+
+      child.stdout.on('data', (chunk: Buffer | string) => { stdout += chunk.toString(); });
+      child.stderr.on('data', (chunk: Buffer | string) => { stderr += chunk.toString(); });
+      child.once('error', (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new AgentBrowserError('failed to start agent-browser', { cause: error }));
+      });
+      child.once('close', (exitCode) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolveResult({ stdout, stderr, exitCode: exitCode ?? 1 });
+      });
+    });
+
+    child.stdin.end(input);
+    const result = await processResult;
+    if (result.exitCode !== 0) {
+      if (!jsonOutput) {
+        throw new AgentBrowserError(`agent-browser sensitive batch failed (exit ${result.exitCode})`);
+      }
+      throw new AgentBrowserError(formatCommandFailure(result, secrets));
+    }
+    return {
+      stdout: jsonOutput ? result.stdout.trim() : '',
+      stderr: jsonOutput ? sanitizeOutput(result.stderr, secrets) : '',
+      exitCode: result.exitCode,
+    };
+  }
+}
+
+export class AgentBrowserAdapter {
+  readonly session: string;
+  private readonly runner: AgentBrowserProcessRunner;
+  private launched = false;
+
+  constructor(options: AgentBrowserLaunchOptions = {}) {
+    this.runner = new AgentBrowserProcessRunner(options);
+    this.session = this.runner.session;
+  }
+
+  async launch(): Promise<void> {
+    if (this.launched) return;
+    const viewport = this.runnerViewport;
+    await this.runner.runObservedBatch([
+      ['open'],
+      ['set', 'viewport', String(viewport.width), String(viewport.height)],
+    ]);
+    this.launched = true;
+  }
+
+  private get runnerViewport(): { width: number; height: number } {
+    return config.browser.viewport;
+  }
+
+  async navigate(url: string): Promise<void> {
+    await this.ensureLaunched();
+    await this.runner.runObservedBatch([['open', url]]);
+  }
+
+  async getUrl(): Promise<string> {
+    const output = await this.runner.runObservedBatch([['get', 'url']]);
+    return String(readCommandField(output, 'url'));
+  }
+
+  async getText(selector: string): Promise<string> {
+    const output = await this.runner.runObservedBatch([['get', 'text', selector]]);
+    return String(readCommandField(output, 'text') ?? '');
+  }
+
+  async getHtml(selector: string): Promise<string> {
+    const output = await this.runner.runObservedBatch([['get', 'html', selector]]);
+    return String(readCommandField(output, 'html') ?? '');
+  }
+
+  async getAttribute(selector: string, attribute: string): Promise<string | null> {
+    const output = await this.runner.runObservedBatch([['get', 'attr', selector, attribute]]);
+    const value = readCommandField(output, 'value');
+    return value === null || value === undefined ? null : String(value);
+  }
+
+  async getCount(selector: string): Promise<number> {
+    const output = await this.runner.runObservedBatch([['get', 'count', selector]]);
+    const value = Number(readCommandField(output, 'count'));
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  async isVisible(selector: string): Promise<boolean> {
+    const output = await this.runner.runObservedBatch([['is', 'visible', selector]]);
+    return Boolean(readCommandField(output, 'visible'));
+  }
+
+  async click(selector: string): Promise<void> {
+    await this.runner.runObservedBatch([['click', selector]]);
+  }
+
+  async fill(selector: string, value: string, sensitive = false): Promise<void> {
+    const command = [['fill', selector, value]] as AgentBrowserCommand[];
+    if (sensitive) {
+      await this.runner.runSensitiveBatch(command, [value]);
+      return;
+    }
+    await this.runner.runObservedBatch(command);
+  }
+
+  async select(selector: string, value: string): Promise<void> {
+    await this.runner.runObservedBatch([['select', selector, value]]);
+  }
+
+  async press(key: string): Promise<void> {
+    await this.runner.runObservedBatch([['press', key]]);
+  }
+
+  async waitForSelector(selector: string, timeoutMs = config.browser.timeout): Promise<void> {
+    await this.runner.runObservedBatch([['wait', selector, '--timeout', String(timeoutMs)]]);
+  }
+
+  async waitForUrl(pattern: string, timeoutMs = config.browser.timeout): Promise<void> {
+    await this.runner.runObservedBatch([['wait', '--url', pattern, '--timeout', String(timeoutMs)]]);
+  }
+
+  async evaluate<T>(expression: string, sensitive = false): Promise<T> {
+    const encoded = Buffer.from(expression, 'utf8').toString('base64');
+    const command = [['eval', '-b', encoded]] as AgentBrowserCommand[];
+    const output = sensitive
+      ? (await this.runner.runSensitiveBatch(command, [expression]), undefined)
+      : await this.runner.runObservedBatch(command);
+    return unwrapBatchValue(output) as T;
+  }
+
+  async getCookies(): Promise<BrowserCookie[]> {
+    const output = await this.runner.runObservedBatch([['cookies']]);
+    const value = unwrapBatchValue(output);
+    return Array.isArray(value) ? value as BrowserCookie[] : [];
+  }
+
+  async setCookies(cookies: readonly BrowserCookie[]): Promise<number> {
+    const mapping = mapCookiesToCommands(cookies);
+    if (mapping.commands.length > 0) {
+      const secrets = cookies.flatMap((cookie) => [cookie.name, cookie.value]);
+      await this.runner.runSensitiveBatch(mapping.commands, secrets);
+    }
+    return mapping.omittedPartitioned;
+  }
+
+  async close(): Promise<void> {
+    if (!this.launched) return;
+    try {
+      await this.runner.runDirect(['close']);
+    } finally {
+      this.launched = false;
+    }
+  }
+
+  private async ensureLaunched(): Promise<void> {
+    if (!this.launched) await this.launch();
+  }
+}
+
+export function readAgentBrowserConfig(path = resolveAgentBrowserConfig()): Record<string, unknown> {
+  const value = readJsonFile(path);
+  if (!isObject(value)) throw new Error('agent-browser configuration must be a JSON object');
+  return value;
+}

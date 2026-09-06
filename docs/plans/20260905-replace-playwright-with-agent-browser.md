@@ -103,19 +103,19 @@ Regression coverage will be strengthened before the migration. Playwright will r
 - Create: `src/lib/agent-browser.ts`
 - Create: `src/lib/agent-browser.test.ts`
 
-- [ ] Add exact dependency `agent-browser@0.36.0`, trust only its required lifecycle script, include `agent-browser.json` in the published package files, and preserve unrelated existing lockfile changes.
-- [ ] Add `browser:install` and `browser:doctor` scripts and verify the pinned local executable can install and diagnose its browser.
-- [ ] Create a controlled configuration that disables persistent profiles, restore state, extensions, providers, proxies, remote CDP, and executable overrides.
-- [ ] Resolve the executable and configuration relative to the installed module, and test invocation from an unrelated working directory.
-- [ ] Implement and test an allowlisted child-process environment that removes inherited Facebook credentials and agent-browser configuration overrides.
-- [ ] Implement the typed process runner, unique session lifecycle, timeout handling, `runObservedBatch()`, `runSensitiveBatch()`, and the smallest navigation, observation, interaction, evaluation, cookie, and close helpers needed by the current code.
-- [ ] Pass all command batches through stdin without shell interpolation; reserve JSON mode for commands whose inputs contain no sensitive values.
-- [ ] Implement explicit supported-cookie mapping and the partitioned-cookie omission policy without using curl-cookie import.
-- [ ] Add an early real-process sentinel regression test for both successful and failing sensitive batches; assert the sentinel is absent from captured stdout, stderr, logs, and errors. If the installed version echoes sensitive input, stop the migration at this task.
-- [ ] Add unit tests for malformed JSON, non-zero exits, timeouts, output sanitization, executable resolution, session validation, environment sanitization, cookie conversion, and close behavior.
-- [ ] Add a local non-Facebook data-page smoke test proving the adapter can navigate, interact, evaluate, and read state through the actual executable.
-- [ ] Run the focused adapter tests and full project suite; all tests must pass before Task 3.
-- [ ] Run type checking and the production build; both must pass before Task 3.
+- [x] Add exact dependency `agent-browser@0.36.0`, trust only its required lifecycle script, include `agent-browser.json` in the published package files, and preserve unrelated existing lockfile changes.
+- [x] Add `browser:install` and `browser:doctor` scripts and verify the pinned local executable can install and diagnose its browser.
+- [x] Create a controlled configuration that disables persistent profiles, restore state, extensions, providers, proxies, remote CDP, and executable overrides.
+- [x] Resolve the executable and configuration relative to the installed module, and test invocation from an unrelated working directory.
+- [x] Implement and test an allowlisted child-process environment that removes inherited Facebook credentials and agent-browser configuration overrides.
+- [x] Implement the typed process runner, unique session lifecycle, timeout handling, `runObservedBatch()`, `runSensitiveBatch()`, and the smallest navigation, observation, interaction, evaluation, cookie, and close helpers needed by the current code.
+- [x] Pass all command batches through stdin without shell interpolation; reserve JSON mode for commands whose inputs contain no sensitive values.
+- [x] Implement explicit supported-cookie mapping and the partitioned-cookie omission policy without using curl-cookie import.
+- [x] Add an early real-process sentinel regression test for both successful and failing sensitive batches; assert the sentinel is absent from captured stdout, stderr, logs, and errors. If the installed version echoes sensitive input, stop the migration at this task.
+- [x] Add unit tests for malformed JSON, non-zero exits, timeouts, output sanitization, executable resolution, session validation, environment sanitization, cookie conversion, and close behavior.
+- [x] Add a local non-Facebook data-page smoke test proving the adapter can navigate, interact, evaluate, and read state through the actual executable.
+- [x] Run the focused adapter tests and full project suite; all tests must pass before Task 3.
+- [x] Run type checking and the production build; both must pass before Task 3.
 
 ### Task 3: Migrate browser lifecycle and authentication
 
