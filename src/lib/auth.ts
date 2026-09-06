@@ -1,149 +1,139 @@
-import { browserManager } from './browser';
 import { config, validateConfig } from '../config';
-import { randomDelay } from './utils';
 import logger from './logger';
+import { browserManager, type BrowserManager, type BrowserPage } from './browser';
+
+const AUTHENTICATION_TIMEOUT_MS = 60000;
+const AUTHENTICATION_POLL_MS = 500;
 
 export class AuthManager {
   private isLoggedIn = false;
 
+  constructor(
+    private readonly browser: BrowserManager = browserManager,
+    private readonly authenticationTimeoutMs = AUTHENTICATION_TIMEOUT_MS,
+  ) {}
+
   async ensureLoggedIn(): Promise<void> {
-    if (this.isLoggedIn) {
-      return;
-    }
+    if (this.isLoggedIn) return;
 
     validateConfig();
-    
-    const page = await browserManager.launch();
-    
+
+    const page = await this.browser.launch();
     logger.info('Checking login status...');
-    
-    // Check if already logged in via cookies - use shorter timeout and domcontentloaded
+
     try {
-      await page.goto('https://facebook.com', { 
-        waitUntil: 'domcontentloaded',
-        timeout: 15000 
-      });
+      await page.navigate('https://facebook.com');
     } catch (error) {
       logger.warn('Initial navigation timeout, proceeding to login...');
     }
-    
-    await randomDelay();
-    
-    // Check if we're already on the main page (logged in)
-    const currentUrl = page.url();
+
+    await this.browser.humanDelay();
+    const currentUrl = await page.getUrl();
     logger.debug(`Current URL: ${currentUrl}`);
-    
-    if (currentUrl.includes('facebook.com') && !currentUrl.includes('login') && !currentUrl.includes('checkpoint')) {
-      // Check for navigation or main content
-      try {
-        const hasNav = await page.locator('[role="navigation"], [data-testid="royal_header"]').count() > 0;
-        const hasFeed = await page.locator('[role="main"], [data-testid="news_feed_stream"]').count() > 0;
-        
-        if (hasNav || hasFeed) {
-          logger.info('Already logged in via saved session');
-          this.isLoggedIn = true;
-          return;
-        }
-      } catch (error) {
-        logger.error(error, 'Error checking login status');
-      }
+
+    if (await this.isAuthenticatedPage(page)) {
+      logger.info('Already logged in via saved session');
+      this.markAuthenticated();
+      this.isLoggedIn = true;
+      return;
     }
-    
-    // Need to login
-    await this.login();
+
+    await this.login(page);
   }
 
-  private async login(): Promise<void> {
-    const page = browserManager.getPage();
-    
+  private async login(page: BrowserPage): Promise<void> {
     logger.info('Logging in...');
-    
-    // Navigate to login page with shorter timeout
+
     try {
-      await page.goto('https://facebook.com/login', { 
-        waitUntil: 'domcontentloaded',
-        timeout: 15000 
-      });
+      await page.navigate('https://facebook.com/login');
     } catch (error) {
       logger.warn('Login page navigation timeout');
     }
-    
-    await randomDelay();
-    
-    // Check if email field exists
-    const emailField = await page.locator('#email').count();
+
+    await this.browser.humanDelay();
+
+    const emailField = await page.getCount('#email');
     if (emailField === 0) {
       logger.warn('Email field not found, checking current page...');
-      const url = page.url();
+      const url = await page.getUrl();
       logger.debug(`Current URL: ${url}`);
-      
-      // Might already be logged in
-      if (!url.includes('login')) {
+
+      if (!url.includes('login') && await this.isAuthenticatedPage(page)) {
         logger.info('Appears to already be logged in');
+        this.markAuthenticated();
         this.isLoggedIn = true;
         return;
       }
-      
+
       throw new Error('Login form not found');
     }
-    
-    // Fill in email
-    await page.fill('#email', config.facebook.email);
-    await randomDelay();
-    
-    // Fill in password
-    await page.fill('#pass', config.facebook.password);
-    await randomDelay();
-    
-    // Click login button
+
+    // Sensitive values are sent to the adapter over stdin and never returned as output.
+    await page.fill('#email', config.facebook.email, true);
+    await this.browser.humanDelay();
+    await page.fill('#pass', config.facebook.password, true);
+    await this.browser.humanDelay();
     await page.click('button[name="login"]');
-    
-    // Wait for navigation with longer timeout
-    try {
-      await page.waitForURL(/facebook\.com\/(?!login|checkpoint|two_factor|security)/, { timeout: 60000 });
-    } catch (error) {
-      // Check current URL
-      const url = page.url();
-      logger.debug(`Current URL after login attempt: ${url}`);
-      
-      // Check for 2FA or other challenges
-      if (url.includes('checkpoint') || url.includes('two_factor') || url.includes('security')) {
-        throw new Error('2FA or security check required. Please login manually first with --headed flag.');
-      }
-      
-      // Check if we're actually logged in but URL didn't change as expected
-      const hasNav = await page.locator('[role="navigation"]').count() > 0;
-      if (hasNav) {
-        logger.info('Login appears successful despite URL check');
-      } else {
-        throw new Error('Login failed. Check your credentials or use --headed flag to debug.');
-      }
-    }
-    
-    await randomDelay();
-    
-    // Save cookies for future sessions
-    await browserManager.saveCookies();
-    
+
+    await this.waitForAuthentication(page);
+
+    // Authentication is marked only after URL and authenticated-content checks pass.
+    this.markAuthenticated();
     this.isLoggedIn = true;
     logger.info('Login successful');
   }
 
   async logout(): Promise<void> {
-    const page = browserManager.getPage();
-    
+    const page = this.browser.getPage();
+
     try {
-      await page.goto('https://facebook.com/logout.php', { waitUntil: 'domcontentloaded' });
-      await randomDelay();
+      await page.navigate('https://facebook.com/logout.php');
+      await this.browser.humanDelay();
     } catch (error) {
-      // Ignore errors during logout
+      // Ignore errors during logout.
     }
-    
+
     this.isLoggedIn = false;
+    this.browser.clearAuthenticated();
   }
 
   isAuthenticated(): boolean {
     return this.isLoggedIn;
+  }
+
+  private markAuthenticated(): void {
+    this.browser.markAuthenticated();
+  }
+
+  private async isAuthenticatedPage(page: BrowserPage): Promise<boolean> {
+    const url = await page.getUrl();
+    if (!url.includes('facebook.com') || /login|checkpoint|two_factor|security/.test(url)) {
+      return false;
+    }
+
+    const [hasNavigation, hasMain] = await Promise.all([
+      page.getCount('[role="navigation"], [data-testid="royal_header"]'),
+      page.getCount('[role="main"], [data-testid="news_feed_stream"]'),
+    ]);
+    return hasNavigation > 0 || hasMain > 0;
+  }
+
+  private async waitForAuthentication(page: BrowserPage): Promise<void> {
+    const deadline = Date.now() + this.authenticationTimeoutMs;
+    while (Date.now() < deadline) {
+      const url = await page.getUrl();
+      if (/checkpoint|two_factor|security/.test(url)) {
+        throw new Error('2FA or security check required. Please login manually first with --headed flag.');
+      }
+
+      if (await this.isAuthenticatedPage(page)) return;
+
+      if (!config.runtime.disableDelays) {
+        await new Promise((resolve) => setTimeout(resolve, AUTHENTICATION_POLL_MS));
+      }
+    }
+
+    throw new Error('Login failed. Check your credentials or use --headed flag to debug.');
   }
 }
 

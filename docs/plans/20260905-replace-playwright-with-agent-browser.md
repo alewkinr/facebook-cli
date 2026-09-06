@@ -127,16 +127,16 @@ Regression coverage will be strengthened before the migration. Playwright will r
 - Modify: `src/lib/browser.storage.test.ts`
 - Modify: `src/lib/auth.test.ts`
 
-- [ ] Replace Playwright browser, context, page, and locator fields with the narrow agent-browser adapter contract.
-- [ ] Start each browser at a blank page with explicit headed mode, viewport, user agent, timeout, and unique session configuration.
-- [ ] Preserve configured slow-motion and human-like delays in TypeScript.
-- [ ] Load canonical cookies using the supported attribute map, omit partitioned cookies with a count-only warning, and leave the source file untouched during initialization.
-- [ ] Set an authenticated-session marker only after `AuthManager` positively confirms successful authentication.
-- [ ] On close, export and atomically replace canonical cookies only for authenticated sessions; preserve the prior file after initialization, login, or navigation failure.
-- [ ] Reimplement authentication using bounded URL and element-state polling through the adapter, including checkpoint and failure paths.
-- [ ] Update tests for initialization, headed mode, cookie migration, partitioned-cookie handling, authentication marking, failed-auth preservation, successful replacement, permissions, and cleanup after every exit path.
-- [ ] Run focused browser, storage, and authentication tests plus the full suite; all tests must pass before Task 4.
-- [ ] Run type checking and the production build; both must pass before Task 4.
+- [x] Replace Playwright browser, context, page, and locator fields with the narrow agent-browser adapter contract.
+- [x] Start each browser at a blank page with explicit headed mode, viewport, user agent, timeout, and unique session configuration.
+- [x] Preserve configured slow-motion and human-like delays in TypeScript.
+- [x] Load canonical cookies using the supported attribute map, omit partitioned cookies with a count-only warning, and leave the source file untouched during initialization.
+- [x] Set an authenticated-session marker only after `AuthManager` positively confirms successful authentication.
+- [x] On close, export and atomically replace canonical cookies only for authenticated sessions; preserve the prior file after initialization, login, or navigation failure.
+- [x] Reimplement authentication using bounded URL and element-state polling through the adapter, including checkpoint and failure paths.
+- [x] Update tests for initialization, headed mode, cookie migration, partitioned-cookie handling, authentication marking, failed-auth preservation, successful replacement, permissions, and cleanup after every exit path.
+- [x] Run focused browser, storage, and authentication tests plus the full suite; all tests must pass before Task 4.
+- [x] Run type checking and the production build; both must pass before Task 4.
 
 ### Task 4: Migrate Marketplace scraping and validate the candidate
 

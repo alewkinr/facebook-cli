@@ -14,6 +14,7 @@ import {
 } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
 import { config } from '../config';
 import { BrowserManager } from './browser';
 
@@ -32,9 +33,34 @@ function readAcl(path: string): string {
   return result.stdout;
 }
 
+function attachPage(
+  manager: BrowserManager,
+  options: {
+    loaded?: (cookies: unknown) => void;
+    saved?: unknown[];
+  } = {},
+): void {
+  Object.assign(manager, {
+    page: {
+      setCookies: async (cookies: unknown) => {
+        options.loaded?.(cookies);
+        return 0;
+      },
+      getCookies: async () => options.saved ?? [],
+      close: async () => undefined,
+    },
+  });
+}
+
+function prepareAuthenticatedManager(options: { saved?: unknown[] } = {}): BrowserManager {
+  const manager = new BrowserManager();
+  attachPage(manager, options);
+  manager.markAuthenticated();
+  return manager;
+}
+
 afterEach(() => {
   config.facebook.sessionDir = originalSessionDir;
-
   for (const root of temporaryRoots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
   }
@@ -54,16 +80,7 @@ describe('BrowserManager session storage', () => {
 
     let loadedCookies: unknown;
     const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          addCookies: async (cookies: unknown) => {
-            loadedCookies = cookies;
-          },
-        }),
-      },
-    });
-
+    attachPage(manager, { loaded: (cookies) => { loadedCookies = cookies; } });
     await manager.loadCookies();
 
     expect(loadedCookies).toEqual([]);
@@ -84,16 +101,7 @@ describe('BrowserManager session storage', () => {
 
     let loadedCookies: unknown;
     const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          addCookies: async (cookies: unknown) => {
-            loadedCookies = cookies;
-          },
-        }),
-      },
-    });
-
+    attachPage(manager, { loaded: (cookies) => { loadedCookies = cookies; } });
     await manager.loadCookies();
 
     expect(loadedCookies).toEqual([]);
@@ -107,21 +115,10 @@ describe('BrowserManager session storage', () => {
     const sessionDir = join(root, 'sessions');
     const sessionPath = join(sessionDir, 'cookies.json');
     mkdirSync(sessionDir, { mode: 0o700 });
-    addAcl(
-      sessionDir,
-      'everyone allow read,search,add_file,file_inherit,directory_inherit',
-    );
+    addAcl(sessionDir, 'everyone allow read,search,add_file,file_inherit,directory_inherit');
     config.facebook.sessionDir = sessionDir;
 
-    const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          cookies: async () => [{ name: 'session', value: 'secret' }],
-        }),
-      },
-    });
-
+    const manager = prepareAuthenticatedManager({ saved: [{ name: 'session', value: 'secret' }] });
     await manager.saveCookies();
 
     expect(readAcl(sessionDir)).not.toContain(' allow ');
@@ -135,15 +132,7 @@ describe('BrowserManager session storage', () => {
     writeFileSync(invalidSessionDir, 'occupied');
     config.facebook.sessionDir = invalidSessionDir;
 
-    const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          cookies: async () => [],
-        }),
-      },
-    });
-
+    const manager = prepareAuthenticatedManager();
     await expect(manager.saveCookies()).resolves.toBeUndefined();
   });
 
@@ -161,16 +150,7 @@ describe('BrowserManager session storage', () => {
 
     let loadedCookies: unknown;
     const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          addCookies: async (cookies: unknown) => {
-            loadedCookies = cookies;
-          },
-        }),
-      },
-    });
-
+    attachPage(manager, { loaded: (cookies) => { loadedCookies = cookies; } });
     await manager.loadCookies();
 
     expect(loadedCookies).toBeUndefined();
@@ -190,15 +170,7 @@ describe('BrowserManager session storage', () => {
     symlinkSync(targetPath, sessionPath);
     config.facebook.sessionDir = sessionDir;
 
-    const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          cookies: async () => [{ name: 'session', value: 'secret' }],
-        }),
-      },
-    });
-
+    const manager = prepareAuthenticatedManager({ saved: [{ name: 'session', value: 'secret' }] });
     await manager.saveCookies();
 
     expect(readFileSync(targetPath, 'utf-8')).toBe('unchanged');
@@ -219,16 +191,10 @@ describe('BrowserManager session storage', () => {
 
     let loadedCookies: unknown;
     const freshCookies = [{ name: 'session', value: 'fresh' }];
-    const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          addCookies: async (cookies: unknown) => {
-            loadedCookies = cookies;
-          },
-          cookies: async () => freshCookies,
-        }),
-      },
+    const manager = prepareAuthenticatedManager({ saved: freshCookies });
+    attachPage(manager, {
+      saved: freshCookies,
+      loaded: (cookies) => { loadedCookies = cookies; },
     });
 
     await manager.loadCookies();
@@ -250,19 +216,9 @@ describe('BrowserManager session storage', () => {
     chmodSync(sessionPath, 0o644);
     config.facebook.sessionDir = sessionDir;
 
-    expect(statSync(sessionPath).mode & 0o777).toBe(0o644);
     const originalInode = statSync(sessionPath).ino;
-
     const cookies = [{ name: 'session', value: 'fresh' }];
-    const manager = new BrowserManager();
-    Object.assign(manager, {
-      page: {
-        context: () => ({
-          cookies: async () => cookies,
-        }),
-      },
-    });
-
+    const manager = prepareAuthenticatedManager({ saved: cookies });
     await manager.saveCookies();
 
     expect(JSON.parse(readFileSync(sessionPath, 'utf-8'))).toEqual(cookies);

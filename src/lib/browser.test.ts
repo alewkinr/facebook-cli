@@ -1,158 +1,190 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
-import { BrowserManager, browserManager } from './browser';
-import { authManager } from './auth';
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, statSync } from 'node:fs';
+
 import { config, ensureSessionDir, getSessionPath } from '../config';
-import { existsSync, statSync } from 'fs';
+import { AgentBrowserAdapter, type AgentBrowserLaunchOptions } from './agent-browser';
+import { AuthManager } from './auth';
+import { BrowserManager, browserManager } from './browser';
+
+type FakeAdapter = Pick<AgentBrowserAdapter, 'launch' | 'close' | 'setCookies' | 'getCookies' | 'evaluate'>;
+
+function fakeAdapter(cookies: unknown[] = []): FakeAdapter {
+  return {
+    launch: async () => undefined,
+    close: async () => undefined,
+    setCookies: async () => 0,
+    getCookies: async () => cookies as any,
+    evaluate: async () => undefined as never,
+  };
+}
 
 describe('BrowserManager', () => {
-  beforeAll(() => {
+  const originalHeadless = config.runtime.headless;
+  const originalSessionDir = config.facebook.sessionDir;
+
+  beforeEach(() => {
+    config.runtime.headless = true;
+    config.runtime.disableDelays = true;
     ensureSessionDir();
   });
 
   afterAll(async () => {
+    config.runtime.headless = originalHeadless;
+    config.facebook.sessionDir = originalSessionDir;
     await browserManager.close();
   });
 
-  test('should launch browser', async () => {
-    const launchOptions: Record<string, unknown>[] = [];
-    const contextOptions: Record<string, unknown>[] = [];
-    const page = { context: () => context };
-    const context = {
-      // The page retains its owning context just like Playwright's Page.
-      newPage: async () => page,
-      addCookies: async () => undefined,
-      cookies: async () => [],
-    };
-    const manager = new BrowserManager({
-      launch: async (options) => {
-        launchOptions.push(options as Record<string, unknown>);
-        return {
-          newContext: async (options: unknown) => {
-            contextOptions.push(options as Record<string, unknown>);
-            return context;
-          },
-          close: async () => undefined,
-        } as any;
-      },
-    });
-
-    const launchedPage = await manager.launch();
-    expect(launchedPage).toBeDefined();
-    expect(manager.getPage()).toBe(launchedPage);
-    expect(launchOptions).toEqual([{
-      headless: config.runtime.headless,
-      slowMo: config.facebook.slowMo,
-    }]);
-    expect(contextOptions).toEqual([{
-      viewport: config.browser.viewport,
-      userAgent: config.browser.userAgent,
-    }]);
-    await manager.close();
-  });
-
-  test('should restrict session directory permissions', () => {
-    expect(statSync(config.facebook.sessionDir).mode & 0o777).toBe(0o700);
-  });
-
-  test('should save and load cookies', async () => {
-    const cookies = [{ name: 'session', value: 'fresh' }];
-    const context = {
-      newPage: async () => ({ context: () => context, goto: async () => undefined }),
-      addCookies: async () => undefined,
-      cookies: async () => cookies,
-    };
-    const manager = new BrowserManager({
-      launch: async () => ({
-        newContext: async () => context,
-        close: async () => undefined,
-      }) as any,
+  test('starts a unique headed or headless adapter with explicit browser settings', async () => {
+    const launchOptions: AgentBrowserLaunchOptions[] = [];
+    const adapter = fakeAdapter();
+    const manager = new BrowserManager((options) => {
+      launchOptions.push(options);
+      return adapter as AgentBrowserAdapter;
     });
 
     await manager.launch();
-    await manager.saveCookies();
-    
-    // Check that cookies file was created
-    expect(existsSync(getSessionPath())).toBe(true);
-    expect(statSync(getSessionPath()).mode & 0o777).toBe(0o600);
+    expect(launchOptions).toHaveLength(1);
+    expect(launchOptions[0]).toMatchObject({
+      headed: false,
+      userAgent: config.browser.userAgent,
+      viewport: config.browser.viewport,
+      timeoutMs: config.browser.timeout,
+    });
+    expect(launchOptions[0]?.session).toMatch(/^facebook-cli-[A-Za-z0-9]+$/);
+
+    manager.setHeadless(false);
+    await manager.close();
+    await manager.launch();
+    expect(launchOptions[1]?.headed).toBe(true);
+    expect(launchOptions[1]?.session).not.toBe(launchOptions[0]?.session);
     await manager.close();
   });
 
-  test('should reuse browser instance', async () => {
-    const context = {
-      newPage: async () => page,
-      addCookies: async () => undefined,
-      cookies: async () => [],
+  test('loads canonical cookies without replacing the source file during initialization', async () => {
+    const cookies = [{ name: 'session', value: 'old' }];
+    await Bun.write(getSessionPath(), JSON.stringify(cookies));
+    const before = await Bun.file(getSessionPath()).text();
+    let loaded: unknown;
+    const adapter = fakeAdapter();
+    adapter.setCookies = async (value) => {
+      loaded = value;
+      return 0;
     };
-    const page = { context: () => context };
-    const manager = new BrowserManager({
-      launch: async () => ({
-        newContext: async () => context,
-        close: async () => undefined,
-      }) as any,
-    });
-    const page1 = await manager.launch();
-    const page2 = await manager.launch();
-    expect(page1).toBe(page2);
+    const manager = new BrowserManager(() => adapter as AgentBrowserAdapter);
+
+    await manager.launch();
+
+    expect(loaded).toEqual(cookies);
+    expect(await Bun.file(getSessionPath()).text()).toBe(before);
     await manager.close();
+  });
+
+  test('reports only an aggregate count for partitioned cookies omitted by the adapter', async () => {
+    const cookies = [
+      { name: 'regular', value: 'regular-value' },
+      { name: 'partitioned-secret-name', value: 'partitioned-secret-value', partitionKey: 'https://facebook.com' },
+    ];
+    await Bun.write(getSessionPath(), JSON.stringify(cookies));
+    let received: unknown;
+    const adapter = fakeAdapter();
+    adapter.setCookies = async (value) => {
+      received = value;
+      return 1;
+    };
+    const manager = new BrowserManager(() => adapter as AgentBrowserAdapter);
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
+
+    try {
+      await manager.launch();
+    } finally {
+      console.warn = originalWarn;
+      await manager.close();
+    }
+
+    expect(received).toEqual(cookies);
+    expect(warnings.join('\n')).toContain('Omitted 1 partitioned');
+    expect(warnings.join('\n')).not.toContain('partitioned-secret-name');
+    expect(warnings.join('\n')).not.toContain('partitioned-secret-value');
+  });
+
+  test('only exports authenticated cookies on close and writes owner-only storage', async () => {
+    const cookies = [{ name: 'session', value: 'fresh' }];
+    const adapter = fakeAdapter(cookies);
+    const manager = new BrowserManager(() => adapter as AgentBrowserAdapter);
+
+    await manager.launch();
+    await manager.close();
+    expect(existsSync(getSessionPath())).toBe(true);
+    expect(JSON.parse(await Bun.file(getSessionPath()).text())).not.toEqual(cookies);
+
+    await manager.launch();
+    manager.markAuthenticated();
+    await manager.close();
+    expect(JSON.parse(await Bun.file(getSessionPath()).text())).toEqual(cookies);
+    expect(statSync(getSessionPath()).mode & 0o777).toBe(0o600);
+  });
+
+  test('reuses an active adapter and closes it deterministically', async () => {
+    let factoryCount = 0;
+    let closeCount = 0;
+    const adapter = fakeAdapter();
+    adapter.close = async () => { closeCount += 1; };
+    const manager = new BrowserManager(() => {
+      factoryCount += 1;
+      return adapter as AgentBrowserAdapter;
+    });
+
+    const first = await manager.launch();
+    const second = await manager.launch();
+    expect(first).toBe(second);
+    await manager.close();
+    await manager.close();
+    expect(factoryCount).toBe(1);
+    expect(closeCount).toBe(1);
+    expect(() => manager.getPage()).toThrow('Browser not initialized');
   });
 
   test('propagates headed mode to runtime configuration', () => {
     browserManager.setHeadless(false);
     expect(config.runtime.headless).toBe(false);
-
     browserManager.setHeadless(true);
     expect(config.runtime.headless).toBe(true);
   });
 
-  test('closes the browser once and clears its page deterministically', async () => {
-    const manager = new BrowserManager();
-    let saveCount = 0;
-    let closeCount = 0;
-    Object.assign(manager, {
-      page: {},
-      browser: { close: async () => { closeCount += 1; } },
-      saveCookies: async () => { saveCount += 1; },
-    });
-
-    await manager.close();
-    await manager.close();
-
-    expect(saveCount).toBe(1);
-    expect(closeCount).toBe(1);
-    expect(() => manager.getPage()).toThrow('Browser not initialized');
+  test('does not mark an adapter authenticated before AuthManager confirms the page', () => {
+    const manager = new BrowserManager(() => fakeAdapter() as AgentBrowserAdapter);
+    expect(manager.isAuthenticated()).toBe(false);
+    manager.markAuthenticated();
+    expect(manager.isAuthenticated()).toBe(true);
+    manager.clearAuthenticated();
+    expect(manager.isAuthenticated()).toBe(false);
   });
 });
 
-describe('AuthManager', () => {
-  beforeAll(() => {
-    ensureSessionDir();
-  });
-
-  afterAll(async () => {
-    await browserManager.close();
-  });
-
-  test('should throw error if credentials not configured', async () => {
-    // Temporarily clear credentials
+describe('credential validation', () => {
+  test('requires both Facebook credentials before launching a browser', async () => {
     const originalEmail = config.facebook.email;
     const originalPassword = config.facebook.password;
-    
-    (config.facebook as any).email = '';
-    (config.facebook as any).password = '';
-    
-    await expect(authManager.ensureLoggedIn()).rejects.toThrow('FACEBOOK_EMAIL and FACEBOOK_PASSWORD must be set');
-    
-    // Restore credentials
-    (config.facebook as any).email = originalEmail;
-    (config.facebook as any).password = originalPassword;
+    config.facebook.email = '';
+    config.facebook.password = '';
+
+    await expect(new AuthManager().ensureLoggedIn()).rejects.toThrow(
+      'FACEBOOK_EMAIL and FACEBOOK_PASSWORD must be set',
+    );
+
+    config.facebook.email = originalEmail;
+    config.facebook.password = originalPassword;
   });
-
-  const hasCredentials = Boolean(config.facebook.email && config.facebook.password);
-  const credentialedTest = hasCredentials ? test : test.skip;
-  const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
-
-  credentialedTest(`should authenticate with configured credentials${skipReason}`, async () => {
-    await authManager.ensureLoggedIn();
-    expect(authManager.isAuthenticated()).toBe(true);
-  }, 120000);
 });
+
+const hasCredentials = Boolean(config.facebook.email && config.facebook.password);
+const credentialedTest = hasCredentials ? test : test.skip;
+const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
+
+credentialedTest(`authenticates with configured credentials${skipReason}`, async () => {
+  const manager = new AuthManager();
+  await manager.ensureLoggedIn();
+  expect(manager.isAuthenticated()).toBe(true);
+}, 120000);

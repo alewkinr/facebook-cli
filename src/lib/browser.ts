@@ -1,5 +1,3 @@
-import { chromium, type Browser, type Page, type Cookie } from 'playwright';
-import { config, ensureSessionDir, getSessionPath, removeExtendedAcl } from '../config';
 import { randomUUID } from 'crypto';
 import {
   closeSync,
@@ -15,10 +13,19 @@ import {
   writeFileSync,
 } from 'fs';
 import { dirname, join } from 'path';
-import { randomDelay } from './utils';
-import logger from './logger';
 
-type BrowserFactory = Pick<typeof chromium, 'launch'>;
+import { config, ensureSessionDir, getSessionPath, removeExtendedAcl } from '../config';
+import {
+  AgentBrowserAdapter,
+  createSessionId,
+  type AgentBrowserLaunchOptions,
+  type BrowserCookie,
+} from './agent-browser';
+import logger from './logger';
+import { randomDelay } from './utils';
+
+export type BrowserPage = AgentBrowserAdapter;
+export type BrowserFactory = (options: AgentBrowserLaunchOptions) => AgentBrowserAdapter;
 
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -122,36 +129,37 @@ function writeCookieFile(sessionPath: string, cookiesData: string): void {
 }
 
 export class BrowserManager {
-  private browser: Browser | null = null;
-  private page: Page | null = null;
+  private page: BrowserPage | null = null;
+  private authenticatedSession = false;
 
-  constructor(private readonly browserFactory: BrowserFactory = chromium) {}
+  constructor(
+    private readonly browserFactory: BrowserFactory = (options) => new AgentBrowserAdapter(options),
+  ) {}
 
   setHeadless(headless: boolean): void {
     config.runtime.headless = headless;
   }
 
-  async launch(): Promise<Page> {
-    if (this.page) {
-      return this.page;
-    }
+  async launch(): Promise<BrowserPage> {
+    if (this.page) return this.page;
 
-    this.browser = await this.browserFactory.launch({
-      headless: config.runtime.headless,
-      slowMo: config.facebook.slowMo,
-    });
-
-    const context = await this.browser.newContext({
-      viewport: config.browser.viewport,
+    const adapter = this.browserFactory({
+      headed: !config.runtime.headless,
+      session: createSessionId(),
       userAgent: config.browser.userAgent,
+      viewport: config.browser.viewport,
+      timeoutMs: config.browser.timeout,
     });
 
-    this.page = await context.newPage();
-    
-    // Load cookies if they exist
-    await this.loadCookies();
-    
-    return this.page;
+    try {
+      await adapter.launch();
+      this.page = adapter as BrowserPage;
+      await this.loadCookies();
+      return this.page;
+    } catch (error) {
+      await adapter.close().catch(() => undefined);
+      throw error;
+    }
   }
 
   async loadCookies(): Promise<void> {
@@ -162,20 +170,27 @@ export class BrowserManager {
       const cookiesData = readCookieFile(getSessionPath(sessionDir));
       if (cookiesData === null) return;
 
-      const cookies: Cookie[] = JSON.parse(cookiesData);
-      await this.page.context().addCookies(cookies);
+      const cookies = JSON.parse(cookiesData) as BrowserCookie[];
+      if (!Array.isArray(cookies)) {
+        throw new Error('Facebook session cookies must be a JSON array');
+      }
+
+      const omittedPartitioned = await this.page.setCookies(cookies);
+      if (omittedPartitioned > 0) {
+        logger.warn(`Omitted ${omittedPartitioned} partitioned Facebook session cookie(s) unsupported by agent-browser`);
+      }
     } catch (error) {
       logger.error(error, 'Failed to load cookies');
     }
   }
 
   async saveCookies(): Promise<void> {
-    if (!this.page) return;
+    if (!this.page || !this.authenticatedSession) return;
 
     try {
       const sessionDir = ensureSessionDir();
       const sessionPath = getSessionPath(sessionDir);
-      const cookies = await this.page.context().cookies();
+      const cookies = await this.page.getCookies();
       writeCookieFile(sessionPath, JSON.stringify(cookies, null, 2));
     } catch (error) {
       logger.error(error, 'Failed to save cookies');
@@ -183,36 +198,52 @@ export class BrowserManager {
   }
 
   async close(): Promise<void> {
-    if (this.page) {
+    const page = this.page;
+    if (!page) return;
+
+    try {
       await this.saveCookies();
-    }
-    
-    if (this.browser) {
-      await this.browser.close();
-      this.browser = null;
+    } finally {
       this.page = null;
+      this.authenticatedSession = false;
+      await page.close();
     }
   }
 
-  getPage(): Page {
+  // Task 4 replaces the remaining Playwright-shaped marketplace calls. Keep
+  // this boundary permissive until that migration is complete.
+  getPage(): any {
     if (!this.page) {
       throw new Error('Browser not initialized. Call launch() first.');
     }
     return this.page;
   }
 
+  markAuthenticated(): void {
+    this.authenticatedSession = true;
+  }
+
+  clearAuthenticated(): void {
+    this.authenticatedSession = false;
+  }
+
+  isAuthenticated(): boolean {
+    return this.authenticatedSession;
+  }
+
   async humanDelay(): Promise<void> {
+    if (config.runtime.disableDelays) return;
+    if (config.facebook.slowMo > 0) {
+      await new Promise((resolve) => setTimeout(resolve, config.facebook.slowMo));
+    }
     await randomDelay();
   }
 
   async humanScroll(): Promise<void> {
     if (!this.page) return;
-    
+
     const scrollAmount = Math.floor(Math.random() * 500) + 200;
-    await this.page.evaluate((amount: number) => {
-      (globalThis as any).scrollBy(0, amount);
-    }, scrollAmount);
-    
+    await this.page.evaluate(`window.scrollBy(0, ${scrollAmount})`);
     await this.humanDelay();
   }
 }
