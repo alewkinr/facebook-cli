@@ -189,14 +189,14 @@ After Task 4, stop at a confirmation gate. Present Ramil with the dependency dif
 
 ### Task 6: Verify acceptance criteria
 
-- [ ] Run a frozen dependency install followed by the browser install and doctor commands.
-- [ ] Run the real agent-browser data-page and local-fixture tests to prove execution no longer depends on Playwright.
-- [ ] Run the full test suite and report zero failures plus the names and reasons of any explicitly skipped credentialed tests.
-- [ ] Generate coverage and verify project coverage is at least 80%.
-- [ ] Run type checking, linting when configured, and the production build.
-- [ ] Confirm the active dependency tree, source, tests, documentation, and bundle contain no Playwright dependency or API references.
-- [ ] Verify `search`, `listing`, global help, command help, JSON output, Markdown output, validation failures, and exit codes remain compatible.
-- [ ] Review the final diff to ensure only migration-related files changed and pre-existing user edits remain intact.
+- [x] Run a frozen dependency install followed by the browser install and doctor commands. (Passed: frozen install unchanged; agent-browser install confirmed Chrome 152.0.7977.82; doctor reported 9 pass, 0 warn, 0 fail.)
+- [x] Run the real agent-browser data-page and local-fixture tests to prove execution no longer depends on Playwright. (Passed: adapter and Marketplace fixture tests reported 19 pass, 3 credentialed/live skips, 0 fail.)
+- [x] Run the full test suite and report zero failures plus the names and reasons of any explicitly skipped credentialed tests. (Passed: 60 pass, 15 skip, 0 fail; all skips state that FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent.)
+- [x] Generate coverage and verify project coverage is at least 80%. (Passed: 93.14% lines and 89.46% functions across project source.)
+- [x] Run type checking, linting when configured, and the production build. (Passed: bun run typecheck, bun run lint, and bun run build.)
+- [x] Confirm the active dependency tree, source, tests, documentation, and bundle contain no Playwright dependency or API references. (Passed: bun pm ls contains agent-browser 0.36.0 and the active-project scan returned no Playwright references.)
+- [x] Verify `search`, `listing`, global help, command help, JSON output, Markdown output, validation failures, and exit codes remain compatible. (Passed: global and command help, validation exit behavior, and JSON/Markdown schema tests; live credentialed output checks remain explicitly skipped because credentials are absent.)
+- [x] Review the final diff to ensure only migration-related files changed and pre-existing user edits remain intact. (Passed: worktree was clean before this acceptance record; the final diff contains only this migration-plan update.)
 
 ## Post-Completion
 
