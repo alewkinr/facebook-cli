@@ -34,7 +34,7 @@ plan_model = gpt-5.6-sol:xhigh
 # task_model: model to use for task execution
 # same model[:effort] syntax as plan_model. leave empty to use Claude CLI's defaults.
 # under the codex executor this selects the codex task-phase model/effort.
-task_model = gpt-5.6-luna:xhigh
+task_model = gpt-5.6-luna:high
 
 # review_model: model to use for review phases (first review, fix loops, finalize)
 # same model[:effort] syntax as plan_model.
