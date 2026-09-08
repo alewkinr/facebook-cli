@@ -26,11 +26,22 @@ class FakeChild extends EventEmitter {
   readonly killSignals: NodeJS.Signals[] = [];
 
   constructor(
-    private readonly response: { stdout?: string; stderr?: string; exitCode?: number; hang?: boolean },
+    private readonly response: {
+      stdout?: string;
+      stderr?: string;
+      exitCode?: number;
+      hang?: boolean;
+      stdinErrorCode?: string;
+    },
   ) {
     super();
     this.stdin.on('finish', () => {
       if (this.response.hang) return;
+      if (this.response.stdinErrorCode) {
+        const error = new Error('simulated stdin failure') as NodeJS.ErrnoException;
+        error.code = this.response.stdinErrorCode;
+        this.stdin.emit('error', error);
+      }
       if (this.response.stdout) this.stdout.write(this.response.stdout);
       if (this.response.stderr) this.stderr.write(this.response.stderr);
       this.stdout.end();
@@ -231,6 +242,22 @@ describe('agent-browser configuration and process boundary', () => {
     expect(child?.killed).toBe(true);
     expect(child?.killSignals).toEqual(['SIGTERM', 'SIGKILL']);
   });
+
+  test('handles stdin EPIPE when agent-browser exits before consuming a batch', async () => {
+    const runner = new AgentBrowserProcessRunner({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'fast-exit-test',
+      spawnImpl: fakeSpawner({
+        stderr: 'agent-browser exited before reading commands',
+        exitCode: 2,
+        stdinErrorCode: 'EPIPE',
+      }),
+    });
+
+    await expect(runner.runObservedBatch([['get', 'url']]))
+      .rejects.toThrow('agent-browser exited before reading commands');
+  });
 });
 
 describe('agent-browser cookie conversion', () => {
@@ -295,6 +322,56 @@ describe('agent-browser adapter', () => {
       ['set', 'viewport', '1280', '720'],
       ['close'],
     ]);
+  });
+
+  test('retries a transient close failure before clearing session state', async () => {
+    let closeAttempts = 0;
+    const spawnImpl = ((command, args) => {
+      if (args.at(-1) === 'close') {
+        closeAttempts += 1;
+        return new FakeChild(closeAttempts === 1
+          ? { stderr: 'temporary close failure', exitCode: 2 }
+          : {}) as never;
+      }
+      return new FakeChild({ stdout: '{"result":"ok"}' }) as never;
+    }) as SpawnFunction;
+    const adapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'close-retry-test',
+      spawnImpl,
+    });
+
+    await adapter.launch();
+    await adapter.close();
+    await adapter.close();
+
+    expect(closeAttempts).toBe(2);
+  });
+
+  test('keeps session state retryable after close attempts are exhausted', async () => {
+    let closeAttempts = 0;
+    const spawnImpl = ((command, args) => {
+      if (args.at(-1) === 'close') {
+        closeAttempts += 1;
+        return new FakeChild(closeAttempts <= 2
+          ? { stderr: 'persistent close failure', exitCode: 2 }
+          : {}) as never;
+      }
+      return new FakeChild({ stdout: '{"result":"ok"}' }) as never;
+    }) as SpawnFunction;
+    const adapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'close-retry-state-test',
+      spawnImpl,
+    });
+
+    await adapter.launch();
+    await expect(adapter.close()).rejects.toThrow(AgentBrowserError);
+    await adapter.close();
+
+    expect(closeAttempts).toBe(3);
   });
 
   test('closes a partially launched session when browser setup fails', async () => {

@@ -204,13 +204,10 @@ export class BrowserManager {
       return;
     }
 
-    try {
-      await this.saveCookies();
-    } finally {
-      this.page = null;
-      this.authenticatedSession = false;
-      await page.close();
-    }
+    await this.saveCookies();
+    await page.close();
+    this.page = null;
+    this.authenticatedSession = false;
   }
 
   getPage(): BrowserPage {

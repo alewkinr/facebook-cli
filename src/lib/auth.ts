@@ -120,19 +120,31 @@ export class AuthManager {
 
   private async waitForAuthentication(page: BrowserPage): Promise<void> {
     const deadline = Date.now() + this.authenticationTimeoutMs;
+    let securityChallengeDetected = false;
+    let challengeWarningShown = false;
     while (Date.now() < deadline) {
       const url = await page.getUrl();
       if (/checkpoint|two_factor|security/.test(url)) {
-        throw new Error('2FA or security check required. Please login manually first with --headed flag.');
+        securityChallengeDetected = true;
+        if (config.runtime.headless) {
+          throw new Error('2FA or security check required. Please login manually first with --headed flag.');
+        }
+        if (!challengeWarningShown) {
+          logger.warn('2FA or security check detected. Complete the authorized account steps in the headed browser.');
+          challengeWarningShown = true;
+        }
+      } else if (await this.isAuthenticatedPage(page)) {
+        return;
       }
-
-      if (await this.isAuthenticatedPage(page)) return;
 
       if (!config.runtime.disableDelays) {
         await new Promise((resolve) => setTimeout(resolve, AUTHENTICATION_POLL_MS));
       }
     }
 
+    if (securityChallengeDetected) {
+      throw new Error('2FA or security check required. The headed login was not completed before the timeout.');
+    }
     throw new Error('Login failed. Check your credentials or use --headed flag to debug.');
   }
 }

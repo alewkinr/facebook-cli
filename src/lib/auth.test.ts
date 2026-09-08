@@ -4,7 +4,7 @@ import { config } from '../config';
 import { AuthManager } from './auth';
 import { BrowserManager, type BrowserPage } from './browser';
 
-type Outcome = 'authenticated' | 'checkpoint' | 'failed' | 'logged-out-main' | 'missing-form';
+type Outcome = 'authenticated' | 'checkpoint' | 'checkpoint-resolved' | 'failed' | 'logged-out-main' | 'missing-form';
 
 class FakeLoginPage {
   readonly filled: Record<string, string> = {};
@@ -29,7 +29,11 @@ class FakeLoginPage {
   }
 
   async getUrl(): Promise<string> {
-    return this.urlValue;
+    const currentUrl = this.urlValue;
+    if (this.outcome === 'checkpoint-resolved' && currentUrl.includes('/checkpoint')) {
+      this.urlValue = 'https://facebook.com/';
+    }
+    return currentUrl;
   }
 
   async getCount(selector: string): Promise<number> {
@@ -56,7 +60,7 @@ class FakeLoginPage {
     if (!selector.includes('button[name="login"]')) return;
     this.urlValue = this.outcome === 'authenticated'
       ? 'https://facebook.com/'
-      : this.outcome === 'checkpoint'
+      : this.outcome === 'checkpoint' || this.outcome === 'checkpoint-resolved'
         ? 'https://facebook.com/checkpoint/challenge'
         : 'https://facebook.com/login';
   }
@@ -64,7 +68,8 @@ class FakeLoginPage {
   async humanDelay(): Promise<void> {}
   async setCookies(): Promise<number> { return 0; }
   async getCookies(): Promise<Array<{ name: string; value: string }>> {
-    return this.outcome === 'authenticated' && !this.urlValue.includes('/login')
+    return (this.outcome === 'authenticated' || this.outcome === 'checkpoint-resolved')
+      && !this.urlValue.includes('/login') && !this.urlValue.includes('/checkpoint')
       ? [{ name: 'c_user', value: 'test-user' }]
       : [];
   }
@@ -97,9 +102,11 @@ const originalCredentials = {
   password: config.facebook.password,
 };
 const originalDisableDelays = config.runtime.disableDelays;
+const originalHeadless = config.runtime.headless;
 
 beforeEach(() => {
   config.runtime.disableDelays = true;
+  config.runtime.headless = true;
   config.facebook.email = 'test@example.invalid';
   config.facebook.password = 'test-password';
 });
@@ -108,6 +115,7 @@ afterEach(() => {
   config.facebook.email = originalCredentials.email;
   config.facebook.password = originalCredentials.password;
   config.runtime.disableDelays = originalDisableDelays;
+  config.runtime.headless = originalHeadless;
 });
 
 describe('AuthManager with deterministic adapter doubles', () => {
@@ -153,6 +161,18 @@ describe('AuthManager with deterministic adapter doubles', () => {
     await expect(manager.ensureLoggedIn()).rejects.toThrow('2FA or security check required');
     expect(manager.isAuthenticated()).toBe(false);
     expect(browser.authenticated).toBe(false);
+  });
+
+  test('allows a headed checkpoint challenge to resolve within the polling window', async () => {
+    config.runtime.headless = false;
+    const page = new FakeLoginPage('checkpoint-resolved', true);
+    const browser = new FakeBrowser(page);
+    const manager = new AuthManager(browser as unknown as BrowserManager, 50);
+
+    await manager.ensureLoggedIn();
+
+    expect(manager.isAuthenticated()).toBe(true);
+    expect(browser.authenticated).toBe(true);
   });
 
   test('reports failed authentication after the bounded polling window', async () => {

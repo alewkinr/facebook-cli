@@ -93,6 +93,7 @@ const ALLOWED_CHILD_ENVIRONMENT = new Set([
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const TERMINATION_GRACE_MS = 250;
+const SESSION_CLOSE_ATTEMPTS = 2;
 
 function sanitizeOutput(output: string, secrets: readonly string[]): string {
   return secrets.reduce((sanitized, secret) => {
@@ -340,10 +341,18 @@ export class AgentBrowserProcessRunner {
     const processResult = new Promise<AgentBrowserProcessResult>((resolveResult, reject) => {
       let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
       let forceSettleTimer: ReturnType<typeof setTimeout> | undefined;
+      let stdinWriteFailed = false;
       const clearTimers = () => {
         clearTimeout(timer);
         if (forceKillTimer) clearTimeout(forceKillTimer);
         if (forceSettleTimer) clearTimeout(forceSettleTimer);
+      };
+      const rejectWriteFailure = () => {
+        if (settled) return;
+        settled = true;
+        clearTimers();
+        this.terminateProcess(child, 'SIGTERM');
+        reject(new AgentBrowserError('failed to write commands to agent-browser'));
       };
       const rejectTimeout = () => {
         if (settled) return;
@@ -363,6 +372,14 @@ export class AgentBrowserProcessRunner {
 
       child.stdout.on('data', (chunk: Buffer | string) => { stdout += chunk.toString(); });
       child.stderr.on('data', (chunk: Buffer | string) => { stderr += chunk.toString(); });
+      child.stdin.once('error', (error: NodeJS.ErrnoException) => {
+        if (settled) return;
+        if (error.code === 'EPIPE') {
+          stdinWriteFailed = true;
+          return;
+        }
+        rejectWriteFailure();
+      });
       child.once('error', (error) => {
         if (settled) return;
         if (timedOut) {
@@ -381,11 +398,20 @@ export class AgentBrowserProcessRunner {
         }
         settled = true;
         clearTimers();
+        if (stdinWriteFailed && (exitCode ?? 1) === 0) {
+          reject(new AgentBrowserError('failed to write commands to agent-browser'));
+          return;
+        }
         resolveResult({ stdout, stderr, exitCode: exitCode ?? 1 });
       });
+
+      try {
+        child.stdin.end(input);
+      } catch {
+        rejectWriteFailure();
+      }
     });
 
-    child.stdin.end(input);
     const result = await processResult;
     if (result.exitCode !== 0) {
       if (!jsonOutput || sensitiveOutput) {
@@ -514,12 +540,20 @@ export class AgentBrowserAdapter {
 
   async close(): Promise<void> {
     if (!this.closeRequired) return;
-    try {
-      await this.runner.runDirect(['close']);
-    } finally {
-      this.launched = false;
-      this.closeRequired = false;
+
+    let closeError: unknown;
+    for (let attempt = 0; attempt < SESSION_CLOSE_ATTEMPTS; attempt += 1) {
+      try {
+        await this.runner.runDirect(['close']);
+        this.launched = false;
+        this.closeRequired = false;
+        return;
+      } catch (error) {
+        closeError = error;
+      }
     }
+
+    throw closeError;
   }
 }
 

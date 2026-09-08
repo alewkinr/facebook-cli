@@ -168,6 +168,27 @@ describe('BrowserManager', () => {
     expect(() => manager.getPage()).toThrow('Browser not initialized');
   });
 
+  test('retains the active adapter so a failed close can be retried', async () => {
+    let closeCount = 0;
+    const adapter = fakeAdapter();
+    adapter.close = async () => {
+      closeCount += 1;
+      if (closeCount === 1) throw new Error('temporary close failure');
+    };
+    const manager = new BrowserManager(() => adapter as AgentBrowserAdapter);
+
+    await manager.launch();
+    manager.markAuthenticated();
+    await expect(manager.close()).rejects.toThrow('temporary close failure');
+    expect(manager.getPage()).toBe(adapter as AgentBrowserAdapter);
+    expect(manager.isAuthenticated()).toBe(true);
+
+    await manager.close();
+    expect(closeCount).toBe(2);
+    expect(manager.isAuthenticated()).toBe(false);
+    expect(() => manager.getPage()).toThrow('Browser not initialized');
+  });
+
   test('propagates headed mode to runtime configuration', () => {
     browserManager.setHeadless(false);
     expect(config.runtime.headless).toBe(false);
