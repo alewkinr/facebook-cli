@@ -123,11 +123,13 @@ facebook-cli listing --id <listing-id> --format markdown
 - Utility functions
 - Data transformation
 - Configuration parsing
+- Deterministic adapter/page doubles for authentication, scraping, commands, and error paths
 
 ### Integration Tests
 - Authentication flow
 - Marketplace search
 - Session management
+- Real pinned agent-browser execution against local data/HTML fixtures
 
 ### E2E Tests
 - Full command execution
@@ -135,8 +137,8 @@ facebook-cli listing --id <listing-id> --format markdown
 - Output validation
 
 ### Test Requirements
-- Use the actual local agent-browser executable (not a browser API mock)
-- Test with real Facebook interactions
+- Use deterministic doubles for unit coverage and the actual local agent-browser executable for process-boundary integration coverage
+- Keep real Facebook tests credential-gated and report explicit skip reasons when credentials are absent
 - Validate output formats
 - Test error scenarios
 - Include timeout handling

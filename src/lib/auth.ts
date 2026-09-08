@@ -4,17 +4,18 @@ import { browserManager, type BrowserManager, type BrowserPage } from './browser
 
 const AUTHENTICATION_TIMEOUT_MS = 60000;
 const AUTHENTICATION_POLL_MS = 500;
+const EMAIL_SELECTOR = '#email, input[name="email"]';
+const PASSWORD_SELECTOR = '#pass, input[name="pass"]';
+const LOGIN_BUTTON_SELECTOR = 'button[name="login"], button[type="submit"], [role="button"][aria-label="Log In"], [role="button"][aria-label="Se connecter"]';
 
 export class AuthManager {
-  private isLoggedIn = false;
-
   constructor(
     private readonly browser: BrowserManager = browserManager,
     private readonly authenticationTimeoutMs = AUTHENTICATION_TIMEOUT_MS,
   ) {}
 
   async ensureLoggedIn(): Promise<void> {
-    if (this.isLoggedIn) return;
+    if (this.browser.isAuthenticated()) return;
 
     validateConfig();
 
@@ -33,8 +34,7 @@ export class AuthManager {
 
     if (await this.isAuthenticatedPage(page)) {
       logger.info('Already logged in via saved session');
-      this.markAuthenticated();
-      this.isLoggedIn = true;
+      this.browser.markAuthenticated();
       return;
     }
 
@@ -52,7 +52,7 @@ export class AuthManager {
 
     await this.browser.humanDelay();
 
-    const emailField = await page.getCount('#email');
+    const emailField = await page.getCount(EMAIL_SELECTOR);
     if (emailField === 0) {
       logger.warn('Email field not found, checking current page...');
       const url = await page.getUrl();
@@ -60,8 +60,7 @@ export class AuthManager {
 
       if (!url.includes('login') && await this.isAuthenticatedPage(page)) {
         logger.info('Appears to already be logged in');
-        this.markAuthenticated();
-        this.isLoggedIn = true;
+        this.browser.markAuthenticated();
         return;
       }
 
@@ -69,17 +68,16 @@ export class AuthManager {
     }
 
     // Sensitive values are sent to the adapter over stdin and never returned as output.
-    await page.fill('#email', config.facebook.email, true);
+    await page.fill(EMAIL_SELECTOR, config.facebook.email, true);
     await this.browser.humanDelay();
-    await page.fill('#pass', config.facebook.password, true);
+    await page.fill(PASSWORD_SELECTOR, config.facebook.password, true);
     await this.browser.humanDelay();
-    await page.click('button[name="login"]');
+    await page.click(LOGIN_BUTTON_SELECTOR);
 
     await this.waitForAuthentication(page);
 
     // Authentication is marked only after URL and authenticated-content checks pass.
-    this.markAuthenticated();
-    this.isLoggedIn = true;
+    this.browser.markAuthenticated();
     logger.info('Login successful');
   }
 
@@ -93,29 +91,31 @@ export class AuthManager {
       // Ignore errors during logout.
     }
 
-    this.isLoggedIn = false;
     this.browser.clearAuthenticated();
   }
 
   isAuthenticated(): boolean {
-    return this.isLoggedIn;
-  }
-
-  private markAuthenticated(): void {
-    this.browser.markAuthenticated();
+    return this.browser.isAuthenticated();
   }
 
   private async isAuthenticatedPage(page: BrowserPage): Promise<boolean> {
     const url = await page.getUrl();
-    if (!url.includes('facebook.com') || /login|checkpoint|two_factor|security/.test(url)) {
+    let hostname: string;
+    try {
+      hostname = new URL(url).hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+    if ((hostname !== 'facebook.com' && !hostname.endsWith('.facebook.com'))
+      || /login|checkpoint|two_factor|security/.test(url)) {
       return false;
     }
 
-    const [hasNavigation, hasMain] = await Promise.all([
-      page.getCount('[role="navigation"], [data-testid="royal_header"]'),
-      page.getCount('[role="main"], [data-testid="news_feed_stream"]'),
+    const [loginControls, cookies] = await Promise.all([
+      page.getCount(`${EMAIL_SELECTOR}, ${PASSWORD_SELECTOR}, ${LOGIN_BUTTON_SELECTOR}, form[action*="/login"]`),
+      page.getCookies(),
     ]);
-    return hasNavigation > 0 || hasMain > 0;
+    return loginControls === 0 && cookies.some((cookie) => cookie.name === 'c_user');
   }
 
   private async waitForAuthentication(page: BrowserPage): Promise<void> {

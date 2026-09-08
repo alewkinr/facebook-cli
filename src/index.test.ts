@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test';
 import { $ } from 'bun';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config, validateConfig } from './config';
 
@@ -56,12 +57,26 @@ describe('CLI Integration Tests', () => {
     expect(result).toContain('1.0.0');
   });
 
-  test('production bundle contains the agent-browser integration without the removed browser dependency', () => {
-    const bundle = readFileSync(join(import.meta.dir, '../dist/index.js'), 'utf8');
-    const legacyBrowserPackage = ['play', 'wright'].join('');
+  test('a fresh production bundle contains agent-browser without the removed browser dependency', async () => {
+    const outputDirectory = mkdtempSync(join(tmpdir(), 'facebook-cli-bundle-'));
+    try {
+      const result = await Bun.build({
+        entrypoints: [join(import.meta.dir, 'index.ts')],
+        outdir: outputDirectory,
+        target: 'node',
+        external: ['@bunli/core', 'zod'],
+      });
+      if (!result.success) {
+        throw new Error(result.logs.map((log) => log.message).join('\n'));
+      }
 
-    expect(bundle).toContain('agent-browser');
-    expect(bundle.toLowerCase()).not.toContain(legacyBrowserPackage);
+      const bundle = readFileSync(join(outputDirectory, 'index.js'), 'utf8');
+      const legacyBrowserPackage = ['play', 'wright'].join('');
+      expect(bundle).toContain('agent-browser');
+      expect(bundle.toLowerCase()).not.toContain(legacyBrowserPackage);
+    } finally {
+      rmSync(outputDirectory, { recursive: true, force: true });
+    }
   });
 
   test('marketplace search --help should work', async () => {
@@ -84,25 +99,76 @@ describe('CLI Integration Tests', () => {
       config.facebook.password = originalPassword;
     }
   });
+
+  test('should reject invalid numeric search options', async () => {
+    const commands = [
+      () => $`bun run src/index.ts search --query desk --radius=-1`.quiet(),
+      () => $`bun run src/index.ts search --query desk --limit=1.5`.quiet(),
+      () => $`bun run src/index.ts search --query desk --min-price=-1`.quiet(),
+    ];
+
+    for (const runCommand of commands) {
+      let error: any;
+      try {
+        await runCommand();
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeDefined();
+      expect(error.exitCode).not.toBe(0);
+    }
+  });
+
+  test('should reject an inverted price range before browser work', async () => {
+    let error: any;
+    try {
+      await $`bun run src/index.ts search --query desk --min-price 200 --max-price 100`.quiet();
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeDefined();
+    expect(error.exitCode).toBe(1);
+  });
 });
 
 describe('CLI E2E Tests (requires credentials)', () => {
   credentialedTest(`marketplace search with valid credentials${skipReason}`, async () => {
-    const result = await $`bun run src/index.ts search --query laptop --limit 2 --format json`.text();
-    const data = JSON.parse(result);
-    expect(data).toHaveProperty('listings');
-    expect(Array.isArray(data.listings)).toBe(true);
+    const temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-index-search-'));
+    try {
+      const result = await $`bun run src/index.ts search --query laptop --limit 2 --format json`
+        .env({ ...process.env, FACEBOOK_SESSION_DIR: join(temporarySessionRoot, 'sessions'), LOG_LEVEL: 'error' })
+        .text();
+      const data = JSON.parse(result);
+      expect(data).toHaveProperty('listings');
+      expect(Array.isArray(data.listings)).toBe(true);
+    } finally {
+      rmSync(temporarySessionRoot, { recursive: true, force: true });
+    }
   }, 60000); // 60 second timeout for browser automation
 
   credentialedTest(`marketplace listing with valid credentials${skipReason}`, async () => {
-    const searchResult = await $`bun run src/index.ts search --query chair --limit 1 --format json`.text();
-    const data = JSON.parse(searchResult);
-    expect(data.listings.length).toBeGreaterThan(0);
+    const temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-index-listing-'));
+    const environment = {
+      ...process.env,
+      FACEBOOK_SESSION_DIR: join(temporarySessionRoot, 'sessions'),
+      LOG_LEVEL: 'error',
+    };
+    try {
+      const searchResult = await $`bun run src/index.ts search --query chair --limit 1 --format json`
+        .env(environment)
+        .text();
+      const data = JSON.parse(searchResult);
+      expect(data.listings.length).toBeGreaterThan(0);
 
-    const listingId = data.listings[0].id;
-    const result = await $`bun run src/index.ts listing --id ${listingId} --format json`.text();
-    const listingData = JSON.parse(result);
-    expect(listingData).toHaveProperty('id');
-    expect(listingData).toHaveProperty('title');
+      const listingId = data.listings[0].id;
+      const result = await $`bun run src/index.ts listing --id ${listingId} --format json`
+        .env(environment)
+        .text();
+      const listingData = JSON.parse(result);
+      expect(listingData).toHaveProperty('id');
+      expect(listingData).toHaveProperty('title');
+    } finally {
+      rmSync(temporarySessionRoot, { recursive: true, force: true });
+    }
   }, 60000);
 });

@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { AgentBrowserAdapter } from './agent-browser';
 import { marketplaceManager, MarketplaceManager } from './marketplace';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
@@ -19,15 +22,24 @@ class FakeMarketplacePage {
   readonly clicked: string[] = [];
   readonly evaluated: string[] = [];
   locationValue = '';
+  currentUrl = 'about:blank';
+  navigationError = false;
 
   constructor(
     private readonly searchSnapshots: SearchSnapshot[] = [],
     private readonly details: unknown = undefined,
     private readonly hasResults = true,
+    private readonly radiusControl: 'select' | 'button' = 'select',
   ) {}
 
   async navigate(url: string): Promise<void> {
     this.navigatedTo.push(url);
+    if (this.navigationError) throw new Error('navigation failed');
+    this.currentUrl = url;
+  }
+
+  async getUrl(): Promise<string> {
+    return this.currentUrl;
   }
 
   async waitForSelector(selector: string): Promise<void> {
@@ -38,7 +50,8 @@ class FakeMarketplacePage {
     if (selector === 'h1' || selector.includes('[role="main"], div[role="dialog"]')) return this.details === undefined ? 0 : 1;
     if (selector.includes('/marketplace/item/') || selector === '[role="main"]') return this.hasResults ? 1 : 0;
     if (selector.includes('[role="option"]') || selector.includes('ul li')) return 1;
-    if (selector.includes('select')) return 1;
+    if (selector.includes('select')) return this.radiusControl === 'select' ? 1 : 0;
+    if (selector.includes('button[role="combobox"]')) return this.radiusControl === 'button' ? 1 : 0;
     return 0;
   }
 
@@ -72,36 +85,46 @@ function stubManagers(page: BrowserPage) {
   const original = {
     ensureLoggedIn: authManager.ensureLoggedIn,
     getPage: browserManager.getPage,
+    humanDelay: browserManager.humanDelay,
     humanScroll: browserManager.humanScroll,
   };
 
   Object.assign(authManager, { ensureLoggedIn: async () => undefined });
   Object.assign(browserManager, {
     getPage: () => page,
+    humanDelay: async () => undefined,
     humanScroll: async () => undefined,
   });
 
   return () => {
     Object.assign(authManager, { ensureLoggedIn: original.ensureLoggedIn });
-    Object.assign(browserManager, { getPage: original.getPage, humanScroll: original.humanScroll });
+    Object.assign(browserManager, {
+      getPage: original.getPage,
+      humanDelay: original.humanDelay,
+      humanScroll: original.humanScroll,
+    });
   };
 }
 
+const originalDisableDelays = config.runtime.disableDelays;
+const originalMinimumDelay = config.delays.min;
+const originalMaximumDelay = config.delays.max;
+
 beforeEach(() => {
   config.runtime.disableDelays = true;
-  config.delays.min = 0;
-  config.delays.max = 0;
 });
 
 afterEach(() => {
-  config.runtime.disableDelays = false;
+  config.runtime.disableDelays = originalDisableDelays;
+  config.delays.min = originalMinimumDelay;
+  config.delays.max = originalMaximumDelay;
 });
 
 describe('MarketplaceManager with adapter-shaped page doubles', () => {
   test('navigates, applies location and radius, parses cards, normalizes missing fields, and removes duplicates', async () => {
     const page = new FakeMarketplacePage([
       { href: '/marketplace/item/101?ref=search', text: '1 250 € Vintage Bike San Francisco, CA', imgAlt: 'Vintage Bike dans San Francisco, CA' },
-      { href: '/marketplace/item/102', text: '75 € Oakland, CA', imgAlt: ' dans Oakland, CA' },
+      { href: '/marketplace/item/102', text: '75 € Oakland, CA', imgAlt: ' dans Oakland, CA', ariaLabel: 'Desk dans Oakland, CA' },
       { href: '/marketplace/item/101', text: '1 250 € Vintage Bike San Francisco, CA', imgAlt: 'Vintage Bike dans San Francisco, CA' },
       { href: '/marketplace/item/not-a-number', text: 'bad card' },
     ]);
@@ -118,10 +141,10 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
 
       expect(page.navigatedTo).toEqual(['https://www.facebook.com/marketplace/search/?query=vintage%20bike%20%26%20helmet']);
       expect(page.filled).toMatchObject({ 'div[role="dialog"] input[role="combobox"]': 'San Francisco, CA' });
-      expect(page.selectedRadius).toEqual(['25']);
+      expect(page.selectedRadius).toEqual(['50']);
       expect(listings).toHaveLength(2);
       expect(listings[0]).toMatchObject({ id: '101', title: 'Vintage Bike', price: 1250, location: 'San Francisco, CA', url: 'https://facebook.com/marketplace/item/101', postedAt: now });
-      expect(listings[1]).toMatchObject({ id: '102', title: null, price: 75, location: 'Oakland, CA' });
+      expect(listings[1]).toMatchObject({ id: '102', title: 'Desk', price: 75, currency: 'EUR', location: 'Oakland, CA' });
     } finally {
       restore();
     }
@@ -138,7 +161,22 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     try {
       const listings = await new MarketplaceManager().search({ query: 'desk', minPrice: 100, maxPrice: 200 });
       expect(listings).toHaveLength(1);
-      expect(listings[0]).toMatchObject({ id: '1', price: 125 });
+      expect(listings[0]).toMatchObject({ id: '1', price: 125, currency: 'USD' });
+    } finally {
+      restore();
+    }
+  });
+
+  test('uses the radius button fallback when a select is unavailable', async () => {
+    const page = new FakeMarketplacePage([
+      { href: '/marketplace/item/1', text: '$125 Desk Oakland, CA', ariaLabel: 'Desk dans Oakland, CA' },
+    ], undefined, true, 'button');
+    const restore = stubManagers(pageAsBrowserPage(page));
+
+    try {
+      await new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 50 });
+      expect(page.clicked).toContain('div[role="dialog"] button[role="combobox"]');
+      expect(page.evaluated.some((expression) => expression.includes('const wanted = "100"'))).toBe(true);
     } finally {
       restore();
     }
@@ -202,7 +240,21 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     const restore = stubManagers(pageAsBrowserPage(page));
 
     try {
-      await expect(new MarketplaceManager().getListing('bad-details')).rejects.toThrow('non-object result');
+      await expect(new MarketplaceManager().getListing('999')).rejects.toThrow('non-object result');
+    } finally {
+      restore();
+    }
+  });
+
+  test('returns null when listing navigation leaves the browser on stale content', async () => {
+    const page = new FakeMarketplacePage([], { title: 'Stale Home Content' });
+    page.currentUrl = 'https://www.facebook.com/marketplace/item/7778';
+    page.navigationError = true;
+    const restore = stubManagers(pageAsBrowserPage(page));
+
+    try {
+      await expect(new MarketplaceManager().getListing('777')).resolves.toBeNull();
+      expect(page.evaluated).toEqual([]);
     } finally {
       restore();
     }
@@ -215,7 +267,7 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
     <a href="/marketplace/item/902">not-a-price Chair Oakland, CA</a>
     <a href="/marketplace/item/not-a-number">invalid href</a>
   </main>`;
-  const fixtureUrl = `data:text/html,${encodeURIComponent(html)}`;
+  const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
   const adapter = new AgentBrowserAdapter({ session: `fixture-${Date.now()}` });
   const fixturePage = new Proxy(adapter, {
     get(target, property, receiver) {
@@ -227,6 +279,7 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
   let scrollCount = 0;
   const fixtureBrowser = {
     getPage: () => fixturePage,
+    humanDelay: async () => undefined,
     humanScroll: async () => {
       scrollCount += 1;
       await adapter.evaluate('window.scrollBy(0, 100)');
@@ -235,6 +288,7 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
   const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
 
   try {
+    await adapter.launch();
     const listings = await new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'ignored', minPrice: 100, maxPrice: 200, limit: 2 });
     expect(scrollCount).toBe(3);
     expect(listings).toHaveLength(1);
@@ -244,17 +298,48 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
   }
 }, 120000);
 
-test('maps a local listing-details fixture through the real agent-browser adapter', async () => {
-  const html = `<!doctype html><main role="main">
-    <h1>Oak Table</h1>
-    <a href="/marketplace/ Oakland, CA">Oakland, CA</a>
-    <a href="/marketplace/profile/42">Alex Seller</a>
-    <p>Solid oak table in excellent condition with a durable finish.</p>
-    <img src="https://example.com/table.jpg">
-    <div>300 EUR</div>
-  </main>`;
-  const fixtureUrl = `data:text/html,${encodeURIComponent(html)}`;
-  const adapter = new AgentBrowserAdapter({ session: `details-fixture-${Date.now()}` });
+test('applies location and radius through the real agent-browser adapter', async () => {
+  const html = `<!doctype html>
+    <script>
+      function createLocationOption() {
+        if (document.querySelector('#location-option')) return;
+        const option = document.createElement('li');
+        option.id = 'location-option';
+        option.setAttribute('role', 'option');
+        option.textContent = 'Los Angeles, CA';
+        option.onclick = () => {
+          document.querySelector('input').value = 'Los Angeles, CA';
+          document.body.dataset.suggestion = 'clicked';
+          option.remove();
+        };
+        document.querySelector('ul').appendChild(option);
+      }
+      function createRadiusOptions() {
+        if (document.querySelector('#radius-50')) return;
+        const options = document.querySelector('#radius-options');
+        for (const radius of ['500', '50']) {
+          const option = document.createElement('div');
+          option.id = 'radius-' + radius;
+          option.setAttribute('role', 'option');
+          option.textContent = radius === '50' ? '50 kilomètres' : '500 km';
+          option.onclick = () => { document.body.dataset.radius = radius; };
+          options.appendChild(option);
+        }
+      }
+    </script>
+    <main role="main">
+      <button id="location">Bordeaux · 40 kilomètres</button>
+      <div role="dialog">
+        <input role="combobox" onclick="createLocationOption()">
+        <ul></ul>
+        <button role="combobox" onclick="createRadiusOptions()">Radius</button>
+        <div id="radius-options"></div>
+        <button onclick="document.body.dataset.applied=document.querySelector('input').value">Apply</button>
+      </div>
+      <a href="/marketplace/item/903"><img alt="Desk dans Los Angeles, CA">125 USD Desk Los Angeles, CA</a>
+    </main>`;
+  const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const adapter = new AgentBrowserAdapter({ session: `location-fixture-${Date.now()}` });
   const fixturePage = new Proxy(adapter, {
     get(target, property, receiver) {
       if (property === 'navigate') return async () => target.navigate(fixtureUrl);
@@ -262,12 +347,71 @@ test('maps a local listing-details fixture through the real agent-browser adapte
       return typeof value === 'function' ? value.bind(target) : value;
     },
   }) as unknown as BrowserPage;
-  const fixtureBrowser = { getPage: () => fixturePage } as unknown as BrowserManager;
+  const fixtureBrowser = {
+    getPage: () => fixturePage,
+    humanDelay: async () => undefined,
+    humanScroll: async () => undefined,
+  } as unknown as BrowserManager;
   const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
 
   try {
+    await adapter.launch();
+    const listings = await new MarketplaceManager(fixtureBrowser, fixtureAuth).search({
+      query: 'ignored',
+      location: 'Los Angeles, CA',
+      radius: 25,
+      limit: 1,
+    });
+    const state = await adapter.evaluate<{ suggestion: string; radius: string; applied: string }>(
+      '({ suggestion: document.body.dataset.suggestion, radius: document.body.dataset.radius, applied: document.body.dataset.applied })',
+    );
+
+    expect(state).toEqual({ suggestion: 'clicked', radius: '50', applied: 'Los Angeles, CA' });
+    expect(listings).toHaveLength(1);
+    expect(listings[0]).toMatchObject({ id: '903', price: 125, currency: 'USD', location: 'Los Angeles, CA' });
+  } finally {
+    await adapter.close();
+  }
+}, 120000);
+
+test('maps a local listing-details fixture through the real agent-browser adapter', async () => {
+  const html = `<!doctype html><main role="main">
+    <div><h1>Oak Table</h1>This wrapper is deliberately long enough that it must not be mistaken for the listing description text.</div>
+    <a href="/marketplace/ Oakland, CA">Oakland, CA</a>
+    <a href="/marketplace/profile/42">Alex Seller</a>
+    <div>Solid oak table in excellent condition with a durable finish and carefully maintained hardware.</div>
+    <img src="https://example.com/avatar.jpg">
+    <img src="https://static.example.fbcdn.net/table.jpg">
+    <div>300 EUR</div>
+  </main>`;
+  const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const adapter = new AgentBrowserAdapter({ session: `details-fixture-${Date.now()}` });
+  const fixturePage = new Proxy(adapter, {
+    get(target, property, receiver) {
+      if (property === 'navigate') return async () => target.navigate(fixtureUrl);
+      if (property === 'getUrl') return async () => 'https://www.facebook.com/marketplace/item/777';
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as unknown as BrowserPage;
+  const fixtureBrowser = {
+    getPage: () => fixturePage,
+    humanDelay: async () => undefined,
+  } as unknown as BrowserManager;
+  const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
+
+  try {
+    await adapter.launch();
     const listing = await new MarketplaceManager(fixtureBrowser, fixtureAuth).getListing('777');
-    expect(listing).toMatchObject({ id: '777', title: 'Oak Table', price: 300, seller: { id: '42', name: 'Alex Seller' } });
+    expect(listing).toMatchObject({
+      id: '777',
+      title: 'Oak Table',
+      price: 300,
+      currency: 'EUR',
+      description: 'Solid oak table in excellent condition with a durable finish and carefully maintained hardware.',
+      images: ['https://static.example.fbcdn.net/table.jpg'],
+      seller: { id: '42', name: 'Alex Seller' },
+    });
   } finally {
     await adapter.close();
   }
@@ -277,6 +421,25 @@ describe('MarketplaceManager live coverage', () => {
   const hasCredentials = Boolean(config.facebook.email && config.facebook.password);
   const credentialedTest = hasCredentials ? test : test.skip;
   const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
+  const originalSessionDir = config.facebook.sessionDir;
+  let temporarySessionRoot = '';
+
+  beforeEach(async () => {
+    temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-marketplace-live-'));
+    config.facebook.sessionDir = join(temporarySessionRoot, 'sessions');
+    await browserManager.close();
+    config.runtime.disableDelays = false;
+  });
+
+  afterEach(async () => {
+    try {
+      await browserManager.close();
+    } finally {
+      config.facebook.sessionDir = originalSessionDir;
+      if (temporarySessionRoot) rmSync(temporarySessionRoot, { recursive: true, force: true });
+      temporarySessionRoot = '';
+    }
+  });
 
   credentialedTest(`searches Facebook Marketplace${skipReason}`, async () => {
     const listings = await marketplaceManager.search({ query: 'laptop', limit: 5 });

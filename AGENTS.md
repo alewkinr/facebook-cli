@@ -67,8 +67,9 @@ facebook-cli listing --id 123 --headed
 
 ## Testing Requirements
 - Use Bun's built-in test runner
-- Tests must use actual browser automation
-- Mock external APIs but not Facebook itself
+- Use deterministic adapter/page doubles for authentication, scraping, command, and error-path unit tests
+- Use the real pinned agent-browser executable with local data/HTML fixtures for process-boundary integration tests
+- Keep live Facebook E2E tests credential-gated with explicit skip reasons
 - Include integration tests for critical paths
 - Test authentication flow with test credentials
 - All commands must have corresponding tests

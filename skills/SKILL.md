@@ -63,8 +63,9 @@ Options:
 - `--query`, `-q`: required non-empty search text.
 - `--location`, `-l`: best-effort Marketplace location selection.
 - `--radius`, `-r`: best-effort radius in miles; the UI adapter maps it to available kilometer choices.
-- `--min-price`, `--max-price`, `--category`: accepted by the CLI but currently not applied by the scraper. Do not rely on them for filtering.
-- `--limit`: maximum links inspected before deduplication; defaults to `20`, so fewer results may be returned.
+- `--min-price`, `--max-price`: client-side filters applied to successfully parsed listing prices.
+- `--category`: accepted by the CLI but currently not applied by the scraper. Do not rely on it for filtering.
+- `--limit`: maximum results returned after normalization, price filtering, and deduplication; defaults to `20`.
 - `--format`: `json` or `markdown`; defaults to `json`.
 - `--headed`: show Chromium for login challenges or selector debugging.
 

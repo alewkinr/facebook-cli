@@ -199,7 +199,10 @@ export class BrowserManager {
 
   async close(): Promise<void> {
     const page = this.page;
-    if (!page) return;
+    if (!page) {
+      this.authenticatedSession = false;
+      return;
+    }
 
     try {
       await this.saveCookies();
@@ -229,12 +232,12 @@ export class BrowserManager {
     return this.authenticatedSession;
   }
 
-  async humanDelay(): Promise<void> {
+  async humanDelay(fixedDelay?: number): Promise<void> {
     if (config.runtime.disableDelays) return;
     if (config.facebook.slowMo > 0) {
       await new Promise((resolve) => setTimeout(resolve, config.facebook.slowMo));
     }
-    await randomDelay();
+    await randomDelay(fixedDelay);
   }
 
   async humanScroll(): Promise<void> {

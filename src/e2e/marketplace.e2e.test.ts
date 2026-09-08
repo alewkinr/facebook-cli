@@ -1,5 +1,8 @@
-import { describe, test, expect, afterAll } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { $ } from 'bun';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { browserManager } from '../lib/browser';
 import { config } from '../config';
 import logger from '../lib/logger';
@@ -8,27 +11,38 @@ const hasCredentials = Boolean(config.facebook.email && config.facebook.password
 const credentialedTest = hasCredentials ? test : test.skip;
 const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
 
-// Helper to parse JSON output, filtering out dotenv logs
 function parseJSONOutput(output: string): any {
-  const lines = output.split('\n');
-  // Find the first line that starts with { or [
-  const jsonStart = lines.findIndex(line => line.trim().startsWith('{') || line.trim().startsWith('['));
-  if (jsonStart === -1) {
-    throw new Error('No JSON found in output');
-  }
-  const jsonString = lines.slice(jsonStart).join('\n');
-  return JSON.parse(jsonString);
+  return JSON.parse(output);
 }
 
-describe('E2E: Facebook Marketplace Search', () => {
-  afterAll(async () => {
-    await browserManager.close();
-  });
+let temporarySessionRoot = '';
 
+function cliEnvironment(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    FACEBOOK_SESSION_DIR: join(temporarySessionRoot, 'sessions'),
+    LOG_LEVEL: 'error',
+  };
+}
+
+beforeAll(() => {
+  temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-e2e-'));
+});
+
+afterAll(async () => {
+  try {
+    await browserManager.close();
+  } finally {
+    if (temporarySessionRoot) rmSync(temporarySessionRoot, { recursive: true, force: true });
+  }
+});
+
+describe('E2E: Facebook Marketplace Search', () => {
   credentialedTest(`should search for laptops and return structured results${skipReason}`, async () => {
     logger.info('E2E: Searching for laptops...');
     
-    const result = await $`bun run src/index.ts search --query "laptop" --limit 5 --format json`.text();
+    const result = await $`bun run src/index.ts search --query "laptop" --limit 5 --format json`
+      .env(cliEnvironment()).text();
     
     logger.debug(`Search result: ${result.substring(0, 500)}`);
     
@@ -75,19 +89,24 @@ describe('E2E: Facebook Marketplace Search', () => {
   credentialedTest(`should search with price filters${skipReason}`, async () => {
     logger.info('E2E: Searching with price filters...');
     
-    const result = await $`bun run src/index.ts search --query "furniture" --min-price 50 --max-price 500 --limit 3 --format json`.text();
+    const result = await $`bun run src/index.ts search --query "furniture" --min-price 50 --max-price 500 --limit 3 --format json`
+      .env(cliEnvironment()).text();
     
     const data = parseJSONOutput(result);
 
-    // Note: Price filtering is sent to Facebook, but we can't reliably
-    // validate the returned prices due to scraping limitations (often shows 0)
+    expect(Array.isArray(data.listings)).toBe(true);
+    for (const listing of data.listings) {
+      expect(listing.price).toBeGreaterThanOrEqual(50);
+      expect(listing.price).toBeLessThanOrEqual(500);
+    }
     logger.info(`Found ${data.listings.length} listings with price filters applied`);
   }, 120000);
 
   credentialedTest(`should return results in markdown format${skipReason}`, async () => {
     logger.info('E2E: Testing markdown output...');
     
-    const result = await $`bun run src/index.ts search --query "bike" --limit 3 --format markdown`.text();
+    const result = await $`bun run src/index.ts search --query "bike" --limit 3 --format markdown`
+      .env(cliEnvironment()).text();
     
     expect(result).toContain('# Facebook Marketplace Search');
     
@@ -100,37 +119,38 @@ describe('E2E: Facebook Marketplace Search', () => {
   credentialedTest(`should handle location-based search${skipReason}`, async () => {
     logger.info('E2E: Testing location-based search...');
     
-    const result = await $`bun run src/index.ts search --query "car" --location "Los Angeles, CA" --radius 25 --limit 3 --format json`.text();
+    const result = await $`bun run src/index.ts search --query "car" --location "Los Angeles, CA" --radius 25 --limit 3 --format json`
+      .env(cliEnvironment()).text();
     
     const data = parseJSONOutput(result);
 
-    if (data.listings.length > 0) {
-      // Check that location info is present
-      data.listings.forEach((listing: any) => {
-        expect(listing.location).toBeDefined();
-        expect(typeof listing.location).toBe('string');
-      });
-      logger.info(`Found ${data.listings.length} listings near Los Angeles`);
+    expect(Array.isArray(data.listings)).toBe(true);
+    for (const listing of data.listings) {
+      expect(typeof listing.location).toBe('string');
+      expect(listing.location.length).toBeGreaterThan(0);
     }
+    logger.info(`Found ${data.listings.length} listings near Los Angeles`);
   }, 120000);
 });
 
 describe('E2E: Listing Details', () => {
-  let testListingId: string;
+  async function findTestListingId(): Promise<string> {
+    const searchResult = await $`bun run src/index.ts search --query "table" --limit 1 --format json`
+      .env(cliEnvironment()).text();
+    const searchData = parseJSONOutput(searchResult);
+    expect(searchData.listings.length).toBeGreaterThan(0);
+    return searchData.listings[0].id;
+  }
 
   credentialedTest(`should get detailed information for a specific listing${skipReason}`, async () => {
     logger.info('E2E: Getting listing details...');
-    
-    const searchResult = await $`bun run src/index.ts search --query "table" --limit 1 --format json`.text();
-    const searchData = parseJSONOutput(searchResult);
-    
-    expect(searchData.listings.length).toBeGreaterThan(0);
-    
-    testListingId = searchData.listings[0].id;
+
+    const testListingId = await findTestListingId();
     logger.info(`Testing with listing ID: ${testListingId}`);
-    
-    const detailResult = await $`bun run src/index.ts listing --id ${testListingId} --format json`.text();
-    const detailData = JSON.parse(detailResult);
+
+    const detailResult = await $`bun run src/index.ts listing --id ${testListingId} --format json`
+      .env(cliEnvironment()).text();
+    const detailData = parseJSONOutput(detailResult);
     
     expect(detailData).toHaveProperty('id', testListingId);
     expect(detailData).toHaveProperty('title');
@@ -148,9 +168,9 @@ describe('E2E: Listing Details', () => {
   }, 120000);
 
   credentialedTest(`should return listing details in markdown format${skipReason}`, async () => {
-    expect(testListingId).toBeDefined();
-    
-    const result = await $`bun run src/index.ts listing --id ${testListingId} --format markdown`.text();
+    const testListingId = await findTestListingId();
+    const result = await $`bun run src/index.ts listing --id ${testListingId} --format markdown`
+      .env(cliEnvironment()).text();
     
     expect(result).toContain('# Facebook Marketplace Search');
     expect(result).toContain(testListingId);
@@ -165,7 +185,8 @@ describe('E2E: Error Handling', () => {
     
     let error: any;
     try {
-      await $`bun run src/index.ts listing --id 000000000000000 --format json`.text();
+      await $`bun run src/index.ts listing --id 000000000000000 --format json`
+        .env(cliEnvironment()).text();
     } catch (caught) {
       error = caught;
     }
@@ -178,7 +199,7 @@ describe('E2E: Error Handling', () => {
     
     let error: any;
     try {
-      await $`bun run src/index.ts search --limit 5`.text();
+      await $`bun run src/index.ts search --limit 5`.env(cliEnvironment()).text();
     } catch (caught) {
       error = caught;
     }
@@ -189,7 +210,8 @@ describe('E2E: Error Handling', () => {
 
 describe('E2E: Command Output Validation', () => {
   credentialedTest(`search should return valid JSON${skipReason}`, async () => {
-    const result = await $`bun run src/index.ts search --query "phone" --limit 2 --format json`.text();
+    const result = await $`bun run src/index.ts search --query "phone" --limit 2 --format json`
+      .env(cliEnvironment()).text();
     
     expect(() => parseJSONOutput(result)).not.toThrow();
 
@@ -208,7 +230,7 @@ describe('E2E: Command Output Validation', () => {
   credentialedTest(`search should complete without hanging${skipReason}`, async () => {
     logger.info('E2E: Testing Marketplace search completion...');
 
-    await $`bun run src/index.ts search --query "book" --limit 1`.quiet();
+    await $`bun run src/index.ts search --query "book" --limit 1`.env(cliEnvironment()).quiet();
     logger.info('Marketplace search completed successfully');
   }, 120000);
 });

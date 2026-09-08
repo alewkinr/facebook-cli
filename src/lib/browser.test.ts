@@ -1,5 +1,7 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, statSync } from 'node:fs';
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { config, ensureSessionDir, getSessionPath } from '../config';
 import { AgentBrowserAdapter, type AgentBrowserLaunchOptions } from './agent-browser';
@@ -20,16 +22,34 @@ function fakeAdapter(cookies: unknown[] = []): FakeAdapter {
 
 describe('BrowserManager', () => {
   const originalHeadless = config.runtime.headless;
+  const originalDisableDelays = config.runtime.disableDelays;
+  const originalSlowMo = config.facebook.slowMo;
+  const originalMinimumDelay = config.delays.min;
+  const originalMaximumDelay = config.delays.max;
   const originalSessionDir = config.facebook.sessionDir;
+  let temporarySessionRoot = '';
 
   beforeEach(() => {
     config.runtime.headless = true;
     config.runtime.disableDelays = true;
+    temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-browser-manager-'));
+    config.facebook.sessionDir = join(temporarySessionRoot, 'sessions');
     ensureSessionDir();
+  });
+
+  afterEach(() => {
+    config.runtime.disableDelays = originalDisableDelays;
+    config.facebook.slowMo = originalSlowMo;
+    config.delays.min = originalMinimumDelay;
+    config.delays.max = originalMaximumDelay;
+    config.facebook.sessionDir = originalSessionDir;
+    if (temporarySessionRoot) rmSync(temporarySessionRoot, { recursive: true, force: true });
+    temporarySessionRoot = '';
   });
 
   afterAll(async () => {
     config.runtime.headless = originalHeadless;
+    config.runtime.disableDelays = originalDisableDelays;
     config.facebook.sessionDir = originalSessionDir;
     await browserManager.close();
   });
@@ -110,14 +130,16 @@ describe('BrowserManager', () => {
   });
 
   test('only exports authenticated cookies on close and writes owner-only storage', async () => {
+    const originalCookies = [{ name: 'session', value: 'old' }];
     const cookies = [{ name: 'session', value: 'fresh' }];
+    await Bun.write(getSessionPath(), JSON.stringify(originalCookies));
     const adapter = fakeAdapter(cookies);
     const manager = new BrowserManager(() => adapter as AgentBrowserAdapter);
 
     await manager.launch();
     await manager.close();
     expect(existsSync(getSessionPath())).toBe(true);
-    expect(JSON.parse(await Bun.file(getSessionPath()).text())).not.toEqual(cookies);
+    expect(JSON.parse(await Bun.file(getSessionPath()).text())).toEqual(originalCookies);
 
     await manager.launch();
     manager.markAuthenticated();
@@ -161,6 +183,28 @@ describe('BrowserManager', () => {
     manager.clearAuthenticated();
     expect(manager.isAuthenticated()).toBe(false);
   });
+
+  test('applies slow motion and requested pacing unless delays are disabled', async () => {
+    const timeoutSpy = spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void) => {
+      callback();
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout);
+    const manager = new BrowserManager(() => fakeAdapter() as AgentBrowserAdapter);
+
+    try {
+      config.runtime.disableDelays = false;
+      config.facebook.slowMo = 40;
+      await manager.humanDelay(15);
+      expect(timeoutSpy.mock.calls.map((call) => call[1])).toEqual([40, 15]);
+
+      timeoutSpy.mockClear();
+      config.runtime.disableDelays = true;
+      await manager.humanDelay(15);
+      expect(timeoutSpy).not.toHaveBeenCalled();
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
 });
 
 describe('credential validation', () => {
@@ -184,7 +228,21 @@ const credentialedTest = hasCredentials ? test : test.skip;
 const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
 
 credentialedTest(`authenticates with configured credentials${skipReason}`, async () => {
-  const manager = new AuthManager();
-  await manager.ensureLoggedIn();
-  expect(manager.isAuthenticated()).toBe(true);
+  const originalSessionDir = config.facebook.sessionDir;
+  const temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-auth-live-'));
+  config.facebook.sessionDir = join(temporarySessionRoot, 'sessions');
+
+  try {
+    await browserManager.close();
+    const manager = new AuthManager();
+    await manager.ensureLoggedIn();
+    expect(manager.isAuthenticated()).toBe(true);
+  } finally {
+    try {
+      await browserManager.close();
+    } finally {
+      config.facebook.sessionDir = originalSessionDir;
+      rmSync(temporarySessionRoot, { recursive: true, force: true });
+    }
+  }
 }, 120000);

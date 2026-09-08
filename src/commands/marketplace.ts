@@ -5,6 +5,86 @@ import { browserManager } from '../lib/browser';
 import { toMarkdownListings } from '../lib/utils';
 import logger from '../lib/logger';
 
+export interface SearchCommandFlags {
+  query: string;
+  location?: string;
+  radius?: number;
+  'min-price'?: number;
+  'max-price'?: number;
+  category?: string;
+  limit: number;
+  format: 'json' | 'markdown';
+  headed: boolean;
+}
+
+export interface ListingCommandFlags {
+  id: string;
+  format: 'json' | 'markdown';
+  headed: boolean;
+}
+
+type MarketplaceCommands = Pick<typeof marketplaceManager, 'search' | 'getListing'>;
+type BrowserCommands = Pick<typeof browserManager, 'setHeadless' | 'close'>;
+
+export async function runSearchCommand(
+  flags: SearchCommandFlags,
+  marketplace: MarketplaceCommands = marketplaceManager,
+  browser: BrowserCommands = browserManager,
+): Promise<void> {
+  try {
+    if (flags['min-price'] !== undefined && flags['max-price'] !== undefined
+      && flags['min-price'] > flags['max-price']) {
+      throw new Error('Minimum price cannot exceed maximum price');
+    }
+
+    browser.setHeadless(!flags.headed);
+    const listings = await marketplace.search({
+      query: flags.query,
+      location: flags.location,
+      radius: flags.radius,
+      minPrice: flags['min-price'],
+      maxPrice: flags['max-price'],
+      category: flags.category,
+      limit: flags.limit,
+    });
+
+    if (flags.format === 'markdown') {
+      console.log(toMarkdownListings(listings));
+    } else {
+      console.log(JSON.stringify({ listings }, null, 2));
+    }
+  } catch (error) {
+    logger.error(error, 'Search failed');
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function runListingCommand(
+  flags: ListingCommandFlags,
+  marketplace: MarketplaceCommands = marketplaceManager,
+  browser: BrowserCommands = browserManager,
+): Promise<void> {
+  try {
+    browser.setHeadless(!flags.headed);
+    const listing = await marketplace.getListing(flags.id);
+
+    if (!listing) throw new Error('Listing not found');
+
+    if (flags.format === 'markdown') {
+      console.log(toMarkdownListings([listing]));
+    } else {
+      console.log(JSON.stringify(listing, null, 2));
+    }
+  } catch (error) {
+    logger.error(error, 'Failed to fetch listing');
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
+}
+
 export const searchCommand = defineCommand({
   name: 'search',
   description: 'Search Facebook Marketplace listings',
@@ -17,20 +97,20 @@ export const searchCommand = defineCommand({
       description: 'Location (e.g., "San Francisco, CA")',
       short: 'l',
     }),
-    radius: option(z.coerce.number().optional(), {
+    radius: option(z.coerce.number().finite().positive().optional(), {
       description: 'Search radius in miles',
       short: 'r',
     }),
-    'min-price': option(z.coerce.number().optional(), {
+    'min-price': option(z.coerce.number().finite().nonnegative().optional(), {
       description: 'Minimum price',
     }),
-    'max-price': option(z.coerce.number().optional(), {
+    'max-price': option(z.coerce.number().finite().nonnegative().optional(), {
       description: 'Maximum price',
     }),
     category: option(z.string().optional(), {
       description: 'Category filter',
     }),
-    limit: option(z.coerce.number().default(20), {
+    limit: option(z.coerce.number().finite().int().positive().default(20), {
       description: 'Maximum results',
     }),
     format: option(z.enum(['json', 'markdown']).default('json'), {
@@ -40,31 +120,7 @@ export const searchCommand = defineCommand({
       description: 'Show browser window (headed mode)',
     }),
   },
-  handler: async ({ flags }) => {
-    try {
-      browserManager.setHeadless(!flags.headed);
-      const listings = await marketplaceManager.search({
-        query: flags.query,
-        location: flags.location,
-        radius: flags.radius,
-        minPrice: flags['min-price'],
-        maxPrice: flags['max-price'],
-        category: flags.category,
-        limit: flags.limit,
-      });
-      
-      if (flags.format === 'markdown') {
-        console.log(toMarkdownListings(listings));
-      } else {
-        console.log(JSON.stringify({ listings }, null, 2));
-      }
-    } catch (error) {
-      logger.error(error, 'Search failed');
-      process.exitCode = 1;
-    } finally {
-      await browserManager.close();
-    }
-  },
+  handler: async ({ flags }) => runSearchCommand(flags),
 });
 
 export const listingCommand = defineCommand({
@@ -81,25 +137,5 @@ export const listingCommand = defineCommand({
       description: 'Show browser window (headed mode)',
     }),
   },
-  handler: async ({ flags }) => {
-    try {
-      browserManager.setHeadless(!flags.headed);
-      const listing = await marketplaceManager.getListing(flags.id);
-      
-      if (!listing) {
-        throw new Error('Listing not found');
-      }
-      
-      if (flags.format === 'markdown') {
-        console.log(toMarkdownListings([listing]));
-      } else {
-        console.log(JSON.stringify(listing, null, 2));
-      }
-    } catch (error) {
-      logger.error(error, 'Failed to fetch listing');
-      process.exitCode = 1;
-    } finally {
-      await browserManager.close();
-    }
-  },
+  handler: async ({ flags }) => runListingCommand(flags),
 });

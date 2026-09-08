@@ -23,6 +23,7 @@ class FakeChild extends EventEmitter {
   readonly stdout = new PassThrough();
   readonly stderr = new PassThrough();
   killed = false;
+  readonly killSignals: NodeJS.Signals[] = [];
 
   constructor(
     private readonly response: { stdout?: string; stderr?: string; exitCode?: number; hang?: boolean },
@@ -38,8 +39,12 @@ class FakeChild extends EventEmitter {
     });
   }
 
-  kill(): boolean {
+  kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {
     this.killed = true;
+    this.killSignals.push(signal);
+    if (this.response.hang && signal === 'SIGKILL') {
+      queueMicrotask(() => this.emit('close', null));
+    }
     return true;
   }
 }
@@ -112,9 +117,21 @@ describe('agent-browser configuration and process boundary', () => {
       AGENT_BROWSER_PROXY: 'http://proxy.invalid',
       AGENT_BROWSER_CDP: '9222',
       AGENT_BROWSER_EXECUTABLE_PATH: '/tmp/chrome',
+      DISPLAY: ':99',
+      WAYLAND_DISPLAY: 'wayland-1',
+      XAUTHORITY: '/tmp/xauthority',
+      XDG_RUNTIME_DIR: '/run/user/1000',
     });
 
-    expect(environment).toEqual({ PATH: '/bin', HOME: '/tmp/home', TMPDIR: '/tmp' });
+    expect(environment).toEqual({
+      PATH: '/bin',
+      HOME: '/tmp/home',
+      TMPDIR: '/tmp',
+      DISPLAY: ':99',
+      WAYLAND_DISPLAY: 'wayland-1',
+      XAUTHORITY: '/tmp/xauthority',
+      XDG_RUNTIME_DIR: '/run/user/1000',
+    });
   });
 
   test('validates and generates deterministic-shape session ids', () => {
@@ -143,6 +160,7 @@ describe('agent-browser configuration and process boundary', () => {
     await expect(runner.runObservedBatch([['get', 'url']])).resolves.toEqual({ result: 'ok' });
     expect(observed.args).toContain('--json');
     expect(observed.input).toBe('[["get","url"]]');
+    expect(observed.options?.detached).toBe(process.platform !== 'win32');
     expect(observed.options?.env).not.toHaveProperty('FACEBOOK_PASSWORD');
   });
 
@@ -168,6 +186,32 @@ describe('agent-browser configuration and process boundary', () => {
       .rejects.not.toThrow(sentinel);
   });
 
+  test('keeps sensitive command values out of argv, environment, and surfaced failures', async () => {
+    const sentinel = 'argv-secret-sentinel';
+    const observed: Parameters<typeof fakeSpawner>[1] = {};
+    const runner = new AgentBrowserProcessRunner({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'sensitive-argv',
+      spawnImpl: fakeSpawner({}, observed),
+    });
+
+    await runner.runSensitiveBatch([['fill', '#password', sentinel]], [sentinel]);
+
+    expect(observed.input).toContain(sentinel);
+    expect(JSON.stringify(observed.args)).not.toContain(sentinel);
+    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinel);
+
+    const failed = new AgentBrowserProcessRunner({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'sensitive-argv-failure',
+      spawnImpl: fakeSpawner({ stderr: sentinel, exitCode: 2 }),
+    });
+    await expect(failed.runSensitiveBatch([['fill', '#password', sentinel]], [sentinel]))
+      .rejects.not.toThrow(sentinel);
+  });
+
   test('times out and terminates a stuck child process', async () => {
     let child: FakeChild | undefined;
     const spawnImpl = ((command, args, options) => {
@@ -179,11 +223,13 @@ describe('agent-browser configuration and process boundary', () => {
       configPath: '/tmp/agent-browser.json',
       session: 'timeout-test',
       timeoutMs: 10,
+      terminationGraceMs: 10,
       spawnImpl,
     });
 
     await expect(runner.runObservedBatch([['wait', '1000']])).rejects.toThrow('timed out');
     expect(child?.killed).toBe(true);
+    expect(child?.killSignals).toEqual(['SIGTERM', 'SIGKILL']);
   });
 });
 
@@ -195,20 +241,24 @@ describe('agent-browser cookie conversion', () => {
         value: 'cookie-value',
         domain: '.facebook.com',
         path: '/',
-        expires: 123,
+        expires: 123.75,
         httpOnly: true,
         secure: true,
         sameSite: 'Lax',
       },
+      { name: 'session-cookie', value: 'no-expiry', expires: -1 },
       { name: 'partitioned', value: 'not-injected', partitionKey: 'https://facebook.com' },
     ]);
 
     expect(mapping.omittedPartitioned).toBe(1);
-    expect(mapping.commands).toEqual([[
-      'cookies', 'set', 'session', 'cookie-value',
-      '--domain', '.facebook.com', '--path', '/', '--httpOnly', '--secure',
-      '--sameSite', 'Lax', '--expires', '123',
-    ]]);
+    expect(mapping.commands).toEqual([
+      [
+        'cookies', 'set', 'session', 'cookie-value',
+        '--domain', '.facebook.com', '--path', '/', '--httpOnly', '--secure',
+        '--sameSite', 'Lax', '--expires', '123',
+      ],
+      ['cookies', 'set', 'session-cookie', 'no-expiry'],
+    ]);
     expect(JSON.stringify(mapping.commands)).not.toContain('partitioned');
     expect(JSON.stringify(mapping.commands)).not.toContain('not-injected');
   });
@@ -233,6 +283,7 @@ describe('agent-browser adapter', () => {
       executablePath: '/tmp/agent-browser.js',
       configPath: '/tmp/agent-browser.json',
       session: 'close-test',
+      viewport: { width: 1280, height: 720 },
       spawnImpl,
     });
 
@@ -241,9 +292,110 @@ describe('agent-browser adapter', () => {
     await adapter.close();
     expect(calls).toEqual([
       ['open'],
+      ['set', 'viewport', '1280', '720'],
+      ['close'],
+    ]);
+  });
+
+  test('closes a partially launched session when browser setup fails', async () => {
+    const calls: string[][] = [];
+    const spawnImpl = ((command, args) => {
+      const directCommand = args.at(-1);
+      if (directCommand === 'close') {
+        calls.push(['close']);
+        return new FakeChild({}) as never;
+      }
+
+      const child = new FakeChild({ stderr: 'viewport failed', exitCode: 2 });
+      child.stdin.on('data', (chunk) => {
+        calls.push(...JSON.parse(chunk.toString()) as string[][]);
+      });
+      return child as never;
+    }) as SpawnFunction;
+    const adapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'partial-launch',
+      spawnImpl,
+    });
+
+    await expect(adapter.launch()).rejects.toThrow('viewport failed');
+    expect(calls).toEqual([
+      ['open'],
       ['set', 'viewport', '1920', '1080'],
       ['close'],
     ]);
+    await adapter.close();
+    expect(calls.filter((call) => call[0] === 'close')).toHaveLength(1);
+  });
+
+  test('reads cookies through a private direct JSON response envelope', async () => {
+    const sentinel = 'cookie-export-sentinel';
+    const cookies = [{ name: 'session', value: sentinel, domain: '.facebook.com' }];
+    const observed: Parameters<typeof fakeSpawner>[1] = {};
+    const adapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'cookie-envelope',
+      spawnImpl: fakeSpawner({
+        stdout: JSON.stringify({ success: true, data: { cookies } }),
+      }, observed),
+    });
+
+    await expect(adapter.getCookies()).resolves.toEqual(cookies);
+    expect(observed.args).toContain('--json');
+    expect(observed.args).toContain('cookies');
+    expect(observed.args).not.toContain('batch');
+    expect(JSON.stringify(observed.args)).not.toContain(sentinel);
+    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinel);
+    expect(observed.input ?? '').not.toContain(sentinel);
+
+    const failingAdapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'cookie-envelope-failure',
+      spawnImpl: fakeSpawner({ stderr: sentinel, exitCode: 2 }),
+    });
+    await expect(failingAdapter.getCookies()).rejects.not.toThrow(sentinel);
+  });
+
+  test('keeps injected cookie names and values in sensitive stdin only', async () => {
+    const sentinelName = 'cookie-name-sentinel';
+    const sentinelValue = 'cookie-value-sentinel';
+    const observed: Parameters<typeof fakeSpawner>[1] = {};
+    const adapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'cookie-injection-boundary',
+      spawnImpl: fakeSpawner({}, observed),
+    });
+
+    await adapter.setCookies([{
+      name: sentinelName,
+      value: sentinelValue,
+      domain: '.facebook.com',
+      path: '/',
+      secure: true,
+    }]);
+
+    expect(observed.input).toContain(sentinelName);
+    expect(observed.input).toContain(sentinelValue);
+    expect(observed.args).not.toContain('--json');
+    expect(JSON.stringify(observed.args)).not.toContain(sentinelName);
+    expect(JSON.stringify(observed.args)).not.toContain(sentinelValue);
+    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinelName);
+    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinelValue);
+  });
+
+  test('requires explicit launch before navigation', async () => {
+    const adapter = new AgentBrowserAdapter({
+      executablePath: '/tmp/agent-browser.js',
+      configPath: '/tmp/agent-browser.json',
+      session: 'explicit-launch',
+      spawnImpl: fakeSpawner({ stdout: '{"result":"ok"}' }),
+    });
+
+    await expect(adapter.navigate('https://example.com')).rejects.toThrow('must be launched');
   });
 
   test('runs a real sensitive success and failure sentinel without exposing it', async () => {

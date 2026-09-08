@@ -1,6 +1,21 @@
-import { describe, test, expect } from 'bun:test';
+import { afterEach, beforeEach, describe, test, expect, spyOn } from 'bun:test';
 import { randomDelay, formatDate, toMarkdownListings } from './utils';
 import type { Listing } from '../types';
+import { config } from '../config';
+
+const originalDisableDelays = config.runtime.disableDelays;
+const originalMinimumDelay = config.delays.min;
+const originalMaximumDelay = config.delays.max;
+
+beforeEach(() => {
+  config.runtime.disableDelays = false;
+});
+
+afterEach(() => {
+  config.runtime.disableDelays = originalDisableDelays;
+  config.delays.min = originalMinimumDelay;
+  config.delays.max = originalMaximumDelay;
+});
 
 describe('Utils', () => {
   describe('randomDelay', () => {
@@ -10,10 +25,25 @@ describe('Utils', () => {
     });
 
     test('should resolve after a delay', async () => {
-      const start = Date.now();
-      await randomDelay();
-      const elapsed = Date.now() - start;
-      expect(elapsed).toBeGreaterThanOrEqual(0);
+      const timeoutSpy = spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void) => {
+        callback();
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      }) as typeof setTimeout);
+      config.delays.min = 25;
+      config.delays.max = 25;
+
+      try {
+        await randomDelay();
+        await randomDelay(10);
+        expect(timeoutSpy.mock.calls.map((call) => call[1])).toEqual([25, 10]);
+
+        timeoutSpy.mockClear();
+        config.runtime.disableDelays = true;
+        await randomDelay(10);
+        expect(timeoutSpy).not.toHaveBeenCalled();
+      } finally {
+        timeoutSpy.mockRestore();
+      }
     });
   });
 

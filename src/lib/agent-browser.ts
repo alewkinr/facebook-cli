@@ -37,6 +37,7 @@ export interface AgentBrowserLaunchOptions {
   userAgent?: string;
   viewport?: { width: number; height: number };
   timeoutMs?: number;
+  terminationGraceMs?: number;
   env?: NodeJS.ProcessEnv;
   spawnImpl?: SpawnFunction;
 }
@@ -48,6 +49,7 @@ export interface AgentBrowserProcessResult {
 }
 
 export interface SpawnedProcess {
+  pid?: number;
   stdin: ChildProcessWithoutNullStreams['stdin'];
   stdout: ChildProcessWithoutNullStreams['stdout'];
   stderr: ChildProcessWithoutNullStreams['stderr'];
@@ -60,6 +62,7 @@ export type SpawnFunction = (
   args: readonly string[],
   options: {
     cwd: string;
+    detached: boolean;
     env: NodeJS.ProcessEnv;
     stdio: ['pipe', 'pipe', 'pipe'];
   },
@@ -67,6 +70,7 @@ export type SpawnFunction = (
 
 const ALLOWED_CHILD_ENVIRONMENT = new Set([
   'CI',
+  'DISPLAY',
   'HOME',
   'LANG',
   'LC_ALL',
@@ -79,12 +83,16 @@ const ALLOWED_CHILD_ENVIRONMENT = new Set([
   'TEMP',
   'TZ',
   'USER',
+  'WAYLAND_DISPLAY',
+  'XAUTHORITY',
   'XDG_CACHE_HOME',
   'XDG_CONFIG_HOME',
   'XDG_DATA_HOME',
+  'XDG_RUNTIME_DIR',
 ]);
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const TERMINATION_GRACE_MS = 250;
 
 function sanitizeOutput(output: string, secrets: readonly string[]): string {
   return secrets.reduce((sanitized, secret) => {
@@ -189,7 +197,9 @@ export function mapCookiesToCommands(cookies: readonly BrowserCookie[]): CookieC
     if (cookie.httpOnly) command.push('--httpOnly');
     if (cookie.secure) command.push('--secure');
     if (cookie.sameSite) command.push('--sameSite', cookie.sameSite);
-    if (cookie.expires !== undefined) command.push('--expires', String(cookie.expires));
+    if (cookie.expires !== undefined && Number.isFinite(cookie.expires) && cookie.expires > 0) {
+      command.push('--expires', String(Math.floor(cookie.expires)));
+    }
     commands.push(command);
   }
 
@@ -210,6 +220,7 @@ export class AgentBrowserProcessRunner {
   private readonly headed: boolean;
   private readonly userAgent: string;
   private readonly timeoutMs: number;
+  private readonly terminationGraceMs: number;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly spawnImpl: SpawnFunction;
 
@@ -220,6 +231,7 @@ export class AgentBrowserProcessRunner {
     this.headed = options.headed ?? !config.runtime.headless;
     this.userAgent = options.userAgent ?? config.browser.userAgent;
     this.timeoutMs = options.timeoutMs ?? config.browser.timeout;
+    this.terminationGraceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
     this.environment = buildChildEnvironment(options.env);
     this.spawnImpl = options.spawnImpl ?? ((command, args, spawnOptions) =>
       spawn(command, args, spawnOptions) as unknown as SpawnedProcess);
@@ -265,6 +277,25 @@ export class AgentBrowserProcessRunner {
     await this.run(commands, false, secrets);
   }
 
+  async runSensitiveJsonCommand(command: AgentBrowserCommand): Promise<unknown> {
+    if (command.length === 0 || command.some((part) => typeof part !== 'string')) {
+      throw new AgentBrowserError('agent-browser commands must be non-empty string arrays');
+    }
+
+    const result = await this.runProcess(
+      [...this.buildGlobalArguments(), '--json', ...command],
+      '',
+      true,
+      [],
+      true,
+    );
+    try {
+      return JSON.parse(result.stdout) as unknown;
+    } catch {
+      throw new AgentBrowserError('agent-browser returned malformed sensitive JSON');
+    }
+  }
+
   async runDirect(command: AgentBrowserCommand, secrets: readonly string[] = []): Promise<void> {
     if (command.length === 0 || command.some((part) => typeof part !== 'string')) {
       throw new AgentBrowserError('agent-browser commands must be non-empty string arrays');
@@ -292,9 +323,11 @@ export class AgentBrowserProcessRunner {
     input: string,
     jsonOutput: boolean,
     secrets: readonly string[],
+    sensitiveOutput = false,
   ): Promise<AgentBrowserProcessResult> {
     const child = this.spawnImpl(this.executablePath, argumentsList, {
       cwd: dirname(this.configPath),
+      detached: process.platform !== 'win32',
       env: this.environment,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -302,27 +335,52 @@ export class AgentBrowserProcessRunner {
     let stdout = '';
     let stderr = '';
     let settled = false;
+    let timedOut = false;
 
     const processResult = new Promise<AgentBrowserProcessResult>((resolveResult, reject) => {
-      const timer = setTimeout(() => {
+      let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
+      let forceSettleTimer: ReturnType<typeof setTimeout> | undefined;
+      const clearTimers = () => {
+        clearTimeout(timer);
+        if (forceKillTimer) clearTimeout(forceKillTimer);
+        if (forceSettleTimer) clearTimeout(forceSettleTimer);
+      };
+      const rejectTimeout = () => {
         if (settled) return;
         settled = true;
-        child.kill('SIGTERM');
+        clearTimers();
         reject(new AgentBrowserError(`agent-browser batch timed out after ${this.timeoutMs}ms`));
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        timedOut = true;
+        this.terminateProcess(child, 'SIGTERM');
+        forceKillTimer = setTimeout(() => {
+          this.terminateProcess(child, 'SIGKILL');
+          forceSettleTimer = setTimeout(rejectTimeout, this.terminationGraceMs);
+        }, this.terminationGraceMs);
       }, this.timeoutMs);
 
       child.stdout.on('data', (chunk: Buffer | string) => { stdout += chunk.toString(); });
       child.stderr.on('data', (chunk: Buffer | string) => { stderr += chunk.toString(); });
       child.once('error', (error) => {
         if (settled) return;
+        if (timedOut) {
+          rejectTimeout();
+          return;
+        }
         settled = true;
-        clearTimeout(timer);
+        clearTimers();
         reject(new AgentBrowserError('failed to start agent-browser', { cause: error }));
       });
       child.once('close', (exitCode) => {
         if (settled) return;
+        if (timedOut) {
+          rejectTimeout();
+          return;
+        }
         settled = true;
-        clearTimeout(timer);
+        clearTimers();
         resolveResult({ stdout, stderr, exitCode: exitCode ?? 1 });
       });
     });
@@ -330,45 +388,66 @@ export class AgentBrowserProcessRunner {
     child.stdin.end(input);
     const result = await processResult;
     if (result.exitCode !== 0) {
-      if (!jsonOutput) {
+      if (!jsonOutput || sensitiveOutput) {
         throw new AgentBrowserError(`agent-browser sensitive batch failed (exit ${result.exitCode})`);
       }
       throw new AgentBrowserError(formatCommandFailure(result, secrets));
     }
     return {
       stdout: jsonOutput ? result.stdout.trim() : '',
-      stderr: jsonOutput ? sanitizeOutput(result.stderr, secrets) : '',
+      stderr: jsonOutput && !sensitiveOutput ? sanitizeOutput(result.stderr, secrets) : '',
       exitCode: result.exitCode,
     };
+  }
+
+  private terminateProcess(child: SpawnedProcess, signal: NodeJS.Signals): void {
+    if (process.platform !== 'win32' && child.pid !== undefined) {
+      try {
+        process.kill(-child.pid, signal);
+        return;
+      } catch {
+        // Fall back to the wrapper process if the detached group is already gone.
+      }
+    }
+
+    try {
+      child.kill(signal);
+    } catch {
+      // Termination is best-effort after the timeout boundary has fired.
+    }
   }
 }
 
 export class AgentBrowserAdapter {
   readonly session: string;
   private readonly runner: AgentBrowserProcessRunner;
+  private readonly viewport: { width: number; height: number };
   private launched = false;
+  private closeRequired = false;
 
   constructor(options: AgentBrowserLaunchOptions = {}) {
     this.runner = new AgentBrowserProcessRunner(options);
     this.session = this.runner.session;
+    this.viewport = options.viewport ?? config.browser.viewport;
   }
 
   async launch(): Promise<void> {
     if (this.launched) return;
-    const viewport = this.runnerViewport;
-    await this.runner.runObservedBatch([
-      ['open'],
-      ['set', 'viewport', String(viewport.width), String(viewport.height)],
-    ]);
-    this.launched = true;
-  }
-
-  private get runnerViewport(): { width: number; height: number } {
-    return config.browser.viewport;
+    this.closeRequired = true;
+    try {
+      await this.runner.runObservedBatch([
+        ['open'],
+        ['set', 'viewport', String(this.viewport.width), String(this.viewport.height)],
+      ]);
+      this.launched = true;
+    } catch (error) {
+      await this.close().catch(() => undefined);
+      throw error;
+    }
   }
 
   async navigate(url: string): Promise<void> {
-    await this.ensureLaunched();
+    if (!this.launched) throw new AgentBrowserError('agent-browser adapter must be launched before navigation');
     await this.runner.runObservedBatch([['open', url]]);
   }
 
@@ -382,26 +461,10 @@ export class AgentBrowserAdapter {
     return String(readCommandField(output, 'text') ?? '');
   }
 
-  async getHtml(selector: string): Promise<string> {
-    const output = await this.runner.runObservedBatch([['get', 'html', selector]]);
-    return String(readCommandField(output, 'html') ?? '');
-  }
-
-  async getAttribute(selector: string, attribute: string): Promise<string | null> {
-    const output = await this.runner.runObservedBatch([['get', 'attr', selector, attribute]]);
-    const value = readCommandField(output, 'value');
-    return value === null || value === undefined ? null : String(value);
-  }
-
   async getCount(selector: string): Promise<number> {
     const output = await this.runner.runObservedBatch([['get', 'count', selector]]);
     const value = Number(readCommandField(output, 'count'));
     return Number.isFinite(value) ? value : 0;
-  }
-
-  async isVisible(selector: string): Promise<boolean> {
-    const output = await this.runner.runObservedBatch([['is', 'visible', selector]]);
-    return Boolean(readCommandField(output, 'visible'));
   }
 
   async click(selector: string): Promise<void> {
@@ -421,16 +484,8 @@ export class AgentBrowserAdapter {
     await this.runner.runObservedBatch([['select', selector, value]]);
   }
 
-  async press(key: string): Promise<void> {
-    await this.runner.runObservedBatch([['press', key]]);
-  }
-
   async waitForSelector(selector: string, timeoutMs = config.browser.timeout): Promise<void> {
     await this.runner.runObservedBatch([['wait', selector, '--timeout', String(timeoutMs)]]);
-  }
-
-  async waitForUrl(pattern: string, timeoutMs = config.browser.timeout): Promise<void> {
-    await this.runner.runObservedBatch([['wait', '--url', pattern, '--timeout', String(timeoutMs)]]);
   }
 
   async evaluate<T>(expression: string, sensitive = false): Promise<T> {
@@ -443,8 +498,8 @@ export class AgentBrowserAdapter {
   }
 
   async getCookies(): Promise<BrowserCookie[]> {
-    const output = await this.runner.runObservedBatch([['cookies']]);
-    const value = unwrapCommandValue(output);
+    const output = await this.runner.runSensitiveJsonCommand(['cookies']);
+    const value = readCommandField(output, 'cookies');
     return Array.isArray(value) ? value as BrowserCookie[] : [];
   }
 
@@ -458,16 +513,13 @@ export class AgentBrowserAdapter {
   }
 
   async close(): Promise<void> {
-    if (!this.launched) return;
+    if (!this.closeRequired) return;
     try {
       await this.runner.runDirect(['close']);
     } finally {
       this.launched = false;
+      this.closeRequired = false;
     }
-  }
-
-  private async ensureLaunched(): Promise<void> {
-    if (!this.launched) await this.launch();
   }
 }
 

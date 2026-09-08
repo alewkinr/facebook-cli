@@ -33,13 +33,13 @@ function formatMessage(level: string, msg: string, ...args: any[]): string {
 
 export const logger = {
   trace: (msg: string, ...args: any[]) => {
-    if (shouldLog('trace')) console.debug(formatMessage('trace', msg, ...args));
+    if (shouldLog('trace')) console.error(formatMessage('trace', msg, ...args));
   },
   debug: (msg: string, ...args: any[]) => {
-    if (shouldLog('debug')) console.debug(formatMessage('debug', msg, ...args));
+    if (shouldLog('debug')) console.error(formatMessage('debug', msg, ...args));
   },
   info: (msg: string, ...args: any[]) => {
-    if (shouldLog('info')) console.info(formatMessage('info', msg, ...args));
+    if (shouldLog('info')) console.error(formatMessage('info', msg, ...args));
   },
   warn: (msg: string, ...args: any[]) => {
     if (shouldLog('warn')) console.warn(formatMessage('warn', msg, ...args));
