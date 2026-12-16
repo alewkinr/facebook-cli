@@ -193,3 +193,5 @@ For automation pass `--format json` explicitly. Search and listing failures exit
 1 and write one JSON document to stderr, e.g.
 `{"error":{"code":"AUTH","message":"…","recovery":"…"}}`.
 Successful JSON stays on stdout. `--debug` adds sanitized source coordinates.
+
+`facebook-cli doctor` runs live access checks in order, reporting JSON on stdout and exiting 1 on failure. Dependent checks are marked skipped.

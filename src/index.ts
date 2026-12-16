@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { doctorCommand } from "./commands/doctor";
 import metadata from "../package.json";
 import { createCLI } from '@bunli/core';
 import { searchCommand, listingCommand } from './commands/marketplace';
@@ -15,6 +16,7 @@ async function main() {
   });
 
   cli.command(loginCommand);
+  cli.command(doctorCommand);
   cli.command(searchCommand);
   cli.command(listingCommand);
 
