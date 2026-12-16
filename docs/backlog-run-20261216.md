@@ -79,3 +79,7 @@ Track per normalized filter set excluding limit. Commit after cleanup and output
 ## listing-price-history
 
 Opt-in local observations preserve default output. Compare against last known amount for each ID and currency. Checked repeats, nulls, currency switches and drops.
+
+## watch-searches
+
+Wait after each successful poll so requests never overlap. Stop on any failure including verification. Signals cancel sleeps. Fake clock tests cover ordering and cancellation.

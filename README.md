@@ -213,3 +213,8 @@ The limit applies before unseen filtering.
 Add `--track-prices` to search or listing to record known displayed prices
 in prices.json. JSON includes observedAt and, after a prior observation in the same
 currency, priceChange with previous price, date, signed delta and dropped flag.
+
+`search --run desks --watch 300` runs immediately with unseen tracking and waits
+300 seconds after each completed poll. Each poll prints one result document.
+Reset applies once. Ctrl-C interrupts the wait or stops at an operation boundary.
+Any failure, including a verification prompt, ends the watch.

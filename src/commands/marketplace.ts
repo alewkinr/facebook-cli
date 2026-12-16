@@ -1,10 +1,11 @@
+import { watch } from '../lib/watch';
 import { LocalState } from '../lib/state';
 import { defineCommand, option } from '@bunli/core';
 import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
 import { toMarkdownListings } from '../lib/utils';
-import { describeFailure, reportFailure } from '../lib/errors';
+import { Failure, describeFailure, reportFailure } from '../lib/errors';
 
 export interface SearchCommandFlags {
   query?: string;
@@ -146,6 +147,7 @@ export const searchCommand = defineCommand({
   name: 'search',
   description: 'Search Facebook Marketplace listings',
   options: {
+    watch: option(z.coerce.number().int().positive().max(2147483).optional(), {description:'Repeat search after this many seconds'}),
     'new-only': option(z.boolean().default(false), {description:'Only show unseen IDs'}),
     'reset-seen': option(z.boolean().default(false), {description:'Restart tracking for these filters'}),
     save: option(z.string().min(1).optional(), {description:'Save filters without searching'}),
@@ -186,7 +188,17 @@ export const searchCommand = defineCommand({
       description: 'Show browser window (headed mode)',
     }),
   },
-  handler: async ({ flags }) => runSearchCommand(flags),
+  handler: async ({ flags }) => {
+    if (!flags.watch) return runSearchCommand(flags);
+    if (flags.save || flags['list-saved'] || flags['remove-saved']) {
+      reportFailure(new Failure('USAGE'),flags.debug,flags.format === 'json');
+      return;
+    }
+    await watch(async first => {
+      await runSearchCommand({...flags,'new-only':true,'reset-seen':first && flags['reset-seen']});
+      return !process.exitCode;
+    },flags.watch);
+  },
 });
 
 export const listingCommand = defineCommand({
