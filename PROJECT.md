@@ -6,12 +6,9 @@ A command-line interface for automating Facebook Marketplace browsing using brow
 ## Goals
 - Provide programmatic access to Facebook Marketplace
 - Output data in formats suitable for LLM consumption (JSON/Markdown)
-- Operate completely headless with automatic authentication
 
 ## Non-Goals
 - Official Facebook API integration
-- GUI or interactive browser mode (headless only)
-- Human-in-the-loop for authentication
 - Support for multiple Facebook accounts simultaneously
 
 ## Features
@@ -20,14 +17,18 @@ A command-line interface for automating Facebook Marketplace browsing using brow
 - [ ] Bunli CLI framework setup
 - [x] agent-browser browser automation
 - [ ] Configuration management (.env support)
-- [ ] Session persistence
 - [ ] Logging system
 
 ### Phase 2: Authentication
-- [ ] Automatic login with credentials
-- [ ] Session cookie management
-- [ ] Session validation and refresh
-- [ ] Error handling for login failures
+
+Run `facebook-cli login` for unlimited manual sign-in in dedicated Chrome.
+Quit it when finished. Chrome retains state in `~/.facebook-cli/chrome-profile`.
+Search and listing close Chrome they start and release only their tab when borrowing Chrome.
+Repeat login for verification or expiry.
+
+Run `FACEBOOK_LIVE_TESTS=0 bun test --no-env-file` offline. Live tests require
+explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in dedicated profile.
+
 
 ### Phase 3: Marketplace
 - [ ] Search listings by keyword
@@ -71,7 +72,6 @@ All commands support:
 1. Random delays (1000-5000ms) between actions
 2. Human-like mouse movements
 3. Natural scrolling patterns
-4. Cookie persistence between sessions
 5. Request rate limiting (max 1 req/3 seconds)
 
 ## Data Models
@@ -138,7 +138,6 @@ facebook-cli listing --id <listing-id> --format markdown
 
 ### Test Requirements
 - Use deterministic doubles for unit coverage and the actual local agent-browser executable for process-boundary integration coverage
-- Keep real Facebook tests credential-gated and report explicit skip reasons when credentials are absent
 - Validate output formats
 - Test error scenarios
 - Include timeout handling
@@ -147,7 +146,6 @@ facebook-cli listing --id <listing-id> --format markdown
 - Graceful degradation on network issues
 - Clear error messages for authentication failures
 - Retry logic with exponential backoff
-- Session expiration detection and auto-relogin
 
 ## Future Enhancements
 - Support for posting listings

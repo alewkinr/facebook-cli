@@ -7,7 +7,6 @@ A headless CLI tool built with Bun for exploring Facebook Marketplace using the 
 - **Runtime**: Bun (latest)
 - **CLI Framework**: @bunli/core
 - **Browser Automation**: Project-local agent-browser executable
-- **Authentication**: Auto-login with credentials from .env
 - **Testing**: Bun's built-in test runner with actual browser tests
 - **Output Formats**: JSON and Markdown (for LLM consumption)
 
@@ -28,26 +27,14 @@ facebook-cli listing --id <id>
   --format          Output format: json | markdown
 ```
 
-### Auto-Login Flow
-1. Check for valid session cookies in ~/.config/facebook-cli/sessions/
-2. If expired/missing, login automatically using FACEBOOK_EMAIL and FACEBOOK_PASSWORD from .env
-3. Save new session cookies for reuse
-4. Continue with command execution
 
-### Browser pacing and session safety
-- Unique agent-browser sessions with explicit headed mode and secure cookie handling
-- Random delays (1-5 seconds) between actions
-- Human-like scrolling behavior
-- Session persistence to reduce login frequency
+Run `facebook-cli login` for unlimited manual sign-in in dedicated Chrome.
+Quit it when finished. Chrome retains state in `~/.facebook-cli/chrome-profile`.
+Search and listing close Chrome they start and release only their tab when borrowing Chrome.
+Repeat login for verification or expiry.
 
-## Environment Variables
-```bash
-FACEBOOK_EMAIL=          # Facebook login email
-FACEBOOK_PASSWORD=       # Facebook login password
-FACEBOOK_SESSION_DIR=    # Session storage path (default: ~/.config/facebook-cli/sessions)
-FACEBOOK_HEADLESS=       # true | false (default: true)
-FACEBOOK_SLOW_MO=        # Slow motion delay in ms for debugging (default: 0)
-```
+Run `FACEBOOK_LIVE_TESTS=0 bun test --no-env-file` offline. Live tests require
+explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in dedicated profile.
 
 ## Command Options
 All commands support a `--headed` flag to show the browser window:
@@ -69,9 +56,7 @@ facebook-cli listing --id 123 --headed
 - Use Bun's built-in test runner
 - Use deterministic adapter/page doubles for authentication, scraping, command, and error-path unit tests
 - Use the real pinned agent-browser executable with local data/HTML fixtures for process-boundary integration tests
-- Keep live Facebook E2E tests credential-gated with explicit skip reasons
 - Include integration tests for critical paths
-- Test authentication flow with test credentials
 - All commands must have corresponding tests
 
 ## Output Formats
@@ -89,7 +74,7 @@ src/
     marketplace.ts      # Marketplace commands
   lib/
     agent-browser.ts    # agent-browser process adapter
-    browser.ts          # browser session and cookie manager
+    browser.ts          # browser session manager
     auth.ts             # Authentication & session handling
     marketplace.ts      # Marketplace scraping logic
     utils.ts            # Utility functions
@@ -112,6 +97,4 @@ src/
 - `bun test --watch` - Run tests in watch mode
 
 ## Security Notes
-- Credentials stored in .env (not committed)
-- Sessions stored in user's home directory
-- No credential logging or exposure
+Keep profile data private. Use disposable fixtures in tests.
