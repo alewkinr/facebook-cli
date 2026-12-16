@@ -1,3 +1,4 @@
+import type { Listing } from '../types';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -27,6 +28,19 @@ export class LocalState {
     const temp = path+'.'+crypto.randomUUID();
     writeFileSync(temp, JSON.stringify(value), {flag:'wx',mode:0o600});
     renameSync(temp,path);
+  }
+
+  unseen(options: Filters, rows: Listing[], reset = false) {
+    const data = this.read('seen',z.record(z.string(),z.array(z.string())));
+    // Zod normalizes property order. Changing the page size keeps the same identity.
+    const key = JSON.stringify({...filters.parse(options),limit:undefined});
+    const ids = new Set(reset ? [] : data[key]);
+    const listings = rows.filter(row => {
+      if (ids.has(row.id)) return false;
+      ids.add(row.id);
+      return true;
+    });
+    return { listings, commit: () => this.write('seen',{...data,[key]:[...ids]}) };
   }
 
   saved(name?:string, change?:Filters|null) {

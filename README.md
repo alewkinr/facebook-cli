@@ -204,3 +204,8 @@ Save filters without opening Chrome using `search --save desks --query desk --li
 Use `search --list-saved`, `search --run desks --limit 10` or
 `search --remove-saved desks`. Saving replaces that name. Explicit filter overrides
 apply to one run. Local JSON files live under `~/.facebook-cli`. Run one writer at a time.
+
+`search --new-only` shows all collected matches the first time and remembers
+IDs after successful output. Filters including sort identify a search, excluding
+limit and saved name. `--reset-seen` replaces that history with the current batch.
+The limit applies before unseen filtering.

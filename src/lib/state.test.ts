@@ -14,3 +14,17 @@ test('saved filters survive restart and overrides are temporary',()=>{
   expect(state.resolve('desk',{}).limit).toBe(3);
   expect(state.saved('desk',null)).toEqual({});
 });
+
+import type { Listing } from '../types';
+test('unseen tracking commits only after success and isolates queries',()=>{
+  const state = new LocalState(root);
+  const rows = [{id:'a'},{id:'a'}] as Listing[];
+  const options = {query:'bike',limit:3};
+  expect(state.unseen(options,rows).listings).toHaveLength(1);
+  const pending = state.unseen(options,rows);
+  expect(pending.listings).toHaveLength(1);
+  pending.commit();
+  expect(state.unseen({...options,limit:4},rows).listings).toEqual([]);
+  expect(state.unseen({...options,query:'bike rack'},rows).listings).toHaveLength(1);
+  expect(state.unseen(options,rows,true).listings).toHaveLength(1);
+});

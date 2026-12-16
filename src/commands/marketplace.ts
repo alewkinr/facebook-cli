@@ -8,6 +8,8 @@ import { describeFailure, reportFailure } from '../lib/errors';
 
 export interface SearchCommandFlags {
   query?: string;
+  'new-only'?: boolean;
+  'reset-seen'?: boolean;
   save?: string;
   run?: string;
   'list-saved'?: boolean;
@@ -40,6 +42,7 @@ export async function runSearchCommand(
   browser: BrowserCommands = browserManager,
   state = new LocalState(),
 ): Promise<void> {
+  let closed = false;
   try {
     if (flags['list-saved'] || flags['remove-saved']) {
       console.log(JSON.stringify(state.saved(flags['remove-saved'],null)));
@@ -57,7 +60,7 @@ export async function runSearchCommand(
       return;
     }
     browser.setHeadless(!flags.headed);
-    const listings = await marketplace.search({
+    const rows = await marketplace.search({
       query: filters.query,
       location: filters.location,
       radius: filters.radius,
@@ -68,15 +71,21 @@ export async function runSearchCommand(
       limit: filters.limit,
     });
 
+    await browser.close();
+    closed = true;
+    const pending = flags['new-only'] || flags['reset-seen']
+      ? state.unseen(filters,rows,flags['reset-seen']) : undefined;
+    const listings = pending?.listings ?? rows;
     if (flags.format === 'markdown') {
       console.log(toMarkdownListings(listings));
     } else {
       console.log(JSON.stringify({ listings }, null, 2));
     }
+    pending?.commit();
   } catch (error) {
     reportFailure(error, flags.debug, flags.format === 'json');
   } finally {
-    await browser.close();
+    if (!closed) await browser.close();
   }
 }
 
@@ -129,6 +138,8 @@ export const searchCommand = defineCommand({
   name: 'search',
   description: 'Search Facebook Marketplace listings',
   options: {
+    'new-only': option(z.boolean().default(false), {description:'Only show unseen IDs'}),
+    'reset-seen': option(z.boolean().default(false), {description:'Restart tracking for these filters'}),
     save: option(z.string().min(1).optional(), {description:'Save filters without searching'}),
     run: option(z.string().min(1).optional(), {description:'Run saved filters with overrides'}),
     'list-saved': option(z.boolean().default(false), {description:'List saved searches'}),

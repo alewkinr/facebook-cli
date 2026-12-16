@@ -71,3 +71,7 @@ Sequential requests preserve input order and single-ID compatibility. Per-ID err
 ## saved-searches
 
 Save only validated filters in owner-only files with atomic replacement. Explicit overrides are temporary. Verified restart, list and removal using a disposable home.
+
+## new-only-results
+
+Track per normalized filter set excluding limit. Commit after cleanup and output so failed requests can retry. Tested repeat, reset, uncommitted and overlapping searches.
