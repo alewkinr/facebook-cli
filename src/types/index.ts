@@ -1,7 +1,7 @@
 export interface Listing {
   id: string;
   title: string | null;
-  price: number;
+  price: number | null;
   currency: string;
   location: string;
   description?: string;

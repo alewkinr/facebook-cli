@@ -43,13 +43,13 @@ function stringOrEmpty(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function parsePrice(text: string): { amount: number; currency: 'EUR' | 'USD' } {
+function parsePrice(text: string): { amount: number | null; currency: 'EUR' | 'USD' } {
   const normalizedText = text.replaceAll('â‚¬', '€');
   const match = normalizedText.match(/(?:([$€])\s*([\d\s.,]+)|([\d\s.,]+)\s*(€|EUR|USD|\$))/i);
   const raw = match?.[2] ?? match?.[3] ?? text.match(/^\s*[\d\s.,]+\s*$/)?.[0];
   const currencyMarker = match?.[1] ?? match?.[4] ?? 'EUR';
   const currency = /\$|USD/i.test(currencyMarker) ? 'USD' : 'EUR';
-  if (!raw) return { amount: 0, currency };
+  if (!raw?.match(/\d/)) return { amount: /^\s*(free|gratuit)(?:\s|$)/i.test(text) ? 0 : null, currency };
 
   const compact = raw.replace(/[\s\u00a0]/g, '');
   const lastComma = compact.lastIndexOf(',');
@@ -67,7 +67,7 @@ function parsePrice(text: string): { amount: number; currency: 'EUR' | 'USD' } {
   }
 
   const value = Number(normalized.replace(/[^\d.-]/g, ''));
-  return { amount: Number.isFinite(value) && value >= 0 ? value : 0, currency };
+  return { amount: Number.isFinite(value) && value >= 0 ? value : null, currency };
 }
 
 function parseTitleAndLocation(
@@ -137,7 +137,7 @@ function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string
   return {
     id,
     title: stringOrEmpty(value.title) || 'Unknown Item',
-    price: Number.isFinite(parsedPrice.amount) && parsedPrice.amount >= 0 ? parsedPrice.amount : 0,
+    price: parsedPrice.amount !== null && Number.isFinite(parsedPrice.amount) && parsedPrice.amount >= 0 ? parsedPrice.amount : null,
     currency: stringOrEmpty(value.currency) || parsedPrice.currency,
     location: stringOrEmpty(value.location) || 'Unknown Location',
     description: stringOrEmpty(value.description) || undefined,
@@ -197,7 +197,7 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   const title = main.querySelector('h1')?.textContent?.trim() || 'Unknown Item';
   const bodyText = document.body.textContent || '';
   const priceMatch = bodyText.match(/(?:[$€]\\s*[\\d\\s.,]+|[\\d\\s.,]+\\s*(?:€|EUR|USD|\\$))/i);
-  const priceText = priceMatch?.[0] || '';
+  const priceText = priceMatch?.[0] || Array.from(main.querySelectorAll('span')).find(el => /^(free|gratuit)$/i.test(el.textContent.trim()))?.textContent || '';
   const description = Array.from(main.querySelectorAll('div')).find((element) => {
     const text = (element.textContent || '').trim();
     return text.length > 50 && text.length < 500 && !element.querySelector('h1') && !text.includes('€') && text.split(' ').length > 5;
@@ -259,8 +259,8 @@ export class MarketplaceManager {
     const listings = snapshots
       .map((snapshot) => normalizeSearchCard(snapshot, this.now()))
       .filter((listing): listing is Listing => listing !== null)
-      .filter((listing) => options.minPrice === undefined || listing.price >= options.minPrice)
-      .filter((listing) => options.maxPrice === undefined || listing.price <= options.maxPrice)
+      .filter((listing) => options.minPrice === undefined || (listing.price !== null && listing.price >= options.minPrice))
+      .filter((listing) => options.maxPrice === undefined || (listing.price !== null && listing.price <= options.maxPrice))
       .filter((listing, index, all) => index === all.findIndex((candidate) => candidate.id === listing.id));
 
     return listings.slice(0, limit);

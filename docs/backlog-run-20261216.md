@@ -19,3 +19,7 @@ Pinned Oxlint with warnings fatal. A disposable debugger statement failed lint a
 ## offline-ci
 
 Frozen lockfile, pinned Bun and explicit live disable keep CI independent of accounts. Verified local E2E skips. Hosted runner untested.
+
+## unknown-price-looks-free
+
+Missing prices serialize as null and render as Unknown. Any bound excludes them because matching cannot be established. Tested free and unknown cards.

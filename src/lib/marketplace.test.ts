@@ -525,3 +525,17 @@ describe('MarketplaceManager live coverage', () => {
     await expect(marketplaceManager.search({ query: 'xyznonexistent12345', limit: 5 })).resolves.toEqual([]);
   }, 120000);
 });
+
+test('unknown price stays null and explicit Free stays zero', async () => {
+  const page = new FakeMarketplacePage(['Desk','Free Chair'].map((text,i) => ({text, href: '/marketplace/item/'+i})));
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const manager = new MarketplaceManager();
+    const rows = await manager.search({query:'desk'});
+    expect(JSON.parse(JSON.stringify(rows)).map((r: Listing) => r.price)).toEqual([null,0]);
+    expect(toMarkdownListings(rows)).toContain('**Price:** Unknown');
+    expect(await manager.search({query:'desk',maxPrice:0})).toHaveLength(1);
+  } finally { restore(); }
+});
+import { toMarkdownListings } from './utils';
+import type { Listing } from '../types';
