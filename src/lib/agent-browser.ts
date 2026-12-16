@@ -10,26 +10,6 @@ import { connectChrome } from './chrome-connection';
 
 export type AgentBrowserCommand = readonly string[];
 
-export type BrowserCookieSameSite = 'Strict' | 'Lax' | 'None';
-
-export interface BrowserCookie {
-  name: string;
-  value: string;
-  domain?: string;
-  path?: string;
-  expires?: number;
-  httpOnly?: boolean;
-  secure?: boolean;
-  sameSite?: BrowserCookieSameSite;
-  url?: string;
-  partitionKey?: string;
-}
-
-export interface CookieCommandMapping {
-  commands: AgentBrowserCommand[];
-  omittedPartitioned: number;
-}
-
 export interface AgentBrowserLaunchOptions {
   chrome?: { executable: string; profile: string };
   executablePath?: string;
@@ -184,32 +164,6 @@ export function resolveAgentBrowserExecutable(): string {
   return resolve(dirname(packageJson), 'bin', 'agent-browser.js');
 }
 
-export function mapCookiesToCommands(cookies: readonly BrowserCookie[]): CookieCommandMapping {
-  const commands: AgentBrowserCommand[] = [];
-  let omittedPartitioned = 0;
-
-  for (const cookie of cookies) {
-    if (cookie.partitionKey !== undefined) {
-      omittedPartitioned += 1;
-      continue;
-    }
-
-    const command = ['cookies', 'set', cookie.name, cookie.value];
-    if (cookie.url) command.push('--url', cookie.url);
-    if (cookie.domain) command.push('--domain', cookie.domain);
-    if (cookie.path) command.push('--path', cookie.path);
-    if (cookie.httpOnly) command.push('--httpOnly');
-    if (cookie.secure) command.push('--secure');
-    if (cookie.sameSite) command.push('--sameSite', cookie.sameSite);
-    if (cookie.expires !== undefined && Number.isFinite(cookie.expires) && cookie.expires > 0) {
-      command.push('--expires', String(Math.floor(cookie.expires)));
-    }
-    commands.push(command);
-  }
-
-  return { commands, omittedPartitioned };
-}
-
 export class AgentBrowserError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
@@ -288,25 +242,6 @@ export class AgentBrowserProcessRunner {
     secrets: readonly string[] = [],
   ): Promise<void> {
     await this.run(commands, false, secrets);
-  }
-
-  async runSensitiveJsonCommand(command: AgentBrowserCommand): Promise<unknown> {
-    if (command.length === 0 || command.some((part) => typeof part !== 'string')) {
-      throw new AgentBrowserError('agent-browser commands must be non-empty string arrays');
-    }
-
-    const result = await this.runProcess(
-      [...this.buildGlobalArguments(), '--json', ...command],
-      '',
-      true,
-      [],
-      true,
-    );
-    try {
-      return JSON.parse(result.stdout) as unknown;
-    } catch {
-      throw new AgentBrowserError('agent-browser returned malformed sensitive JSON');
-    }
   }
 
   async runDirect(command: AgentBrowserCommand, secrets: readonly string[] = []): Promise<void> {
@@ -549,21 +484,6 @@ export class AgentBrowserAdapter {
       ? (await this.runner.runSensitiveBatch(command, [expression]), undefined)
       : await this.runner.runObservedBatch(command);
     return unwrapCommandValue(output) as T;
-  }
-
-  async getCookies(): Promise<BrowserCookie[]> {
-    const output = await this.runner.runSensitiveJsonCommand(['cookies']);
-    const value = readCommandField(output, 'cookies');
-    return Array.isArray(value) ? value as BrowserCookie[] : [];
-  }
-
-  async setCookies(cookies: readonly BrowserCookie[]): Promise<number> {
-    const mapping = mapCookiesToCommands(cookies);
-    if (mapping.commands.length > 0) {
-      const secrets = cookies.flatMap((cookie) => [cookie.name, cookie.value]);
-      await this.runner.runSensitiveBatch(mapping.commands, secrets);
-    }
-    return mapping.omittedPartitioned;
   }
 
   async close(): Promise<void> {

@@ -11,7 +11,6 @@ import {
   AgentBrowserProcessRunner,
   buildChildEnvironment,
   createSessionId,
-  mapCookiesToCommands,
   readAgentBrowserConfig,
   resolveAgentBrowserConfig,
   resolveAgentBrowserExecutable,
@@ -283,37 +282,6 @@ describe('agent-browser configuration and process boundary', () => {
   });
 });
 
-describe('agent-browser cookie conversion', () => {
-  test('maps supported attributes and omits partitioned cookies without exposing them', () => {
-    const mapping = mapCookiesToCommands([
-      {
-        name: 'session',
-        value: 'cookie-value',
-        domain: '.facebook.com',
-        path: '/',
-        expires: 123.75,
-        httpOnly: true,
-        secure: true,
-        sameSite: 'Lax',
-      },
-      { name: 'session-cookie', value: 'no-expiry', expires: -1 },
-      { name: 'partitioned', value: 'not-injected', partitionKey: 'https://facebook.com' },
-    ]);
-
-    expect(mapping.omittedPartitioned).toBe(1);
-    expect(mapping.commands).toEqual([
-      [
-        'cookies', 'set', 'session', 'cookie-value',
-        '--domain', '.facebook.com', '--path', '/', '--httpOnly', '--secure',
-        '--sameSite', 'Lax', '--expires', '123',
-      ],
-      ['cookies', 'set', 'session-cookie', 'no-expiry'],
-    ]);
-    expect(JSON.stringify(mapping.commands)).not.toContain('partitioned');
-    expect(JSON.stringify(mapping.commands)).not.toContain('not-injected');
-  });
-});
-
 describe('agent-browser adapter', () => {
   test('closes its unique session deterministically', async () => {
     const calls: string[][] = [];
@@ -427,64 +395,6 @@ describe('agent-browser adapter', () => {
     ]);
     await adapter.close();
     expect(calls.filter((call) => call[0] === 'close')).toHaveLength(1);
-  });
-
-  test('reads cookies through a private direct JSON response envelope', async () => {
-    const sentinel = 'cookie-export-sentinel';
-    const cookies = [{ name: 'session', value: sentinel, domain: '.facebook.com' }];
-    const observed: Parameters<typeof fakeSpawner>[1] = {};
-    const adapter = new AgentBrowserAdapter({
-      executablePath: '/tmp/agent-browser.js',
-      configPath: '/tmp/agent-browser.json',
-      session: 'cookie-envelope',
-      spawnImpl: fakeSpawner({
-        stdout: JSON.stringify({ success: true, data: { cookies } }),
-      }, observed),
-    });
-
-    await expect(adapter.getCookies()).resolves.toEqual(cookies);
-    expect(observed.args).toContain('--json');
-    expect(observed.args).toContain('cookies');
-    expect(observed.args).not.toContain('batch');
-    expect(JSON.stringify(observed.args)).not.toContain(sentinel);
-    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinel);
-    expect(observed.input ?? '').not.toContain(sentinel);
-
-    const failingAdapter = new AgentBrowserAdapter({
-      executablePath: '/tmp/agent-browser.js',
-      configPath: '/tmp/agent-browser.json',
-      session: 'cookie-envelope-failure',
-      spawnImpl: fakeSpawner({ stderr: sentinel, exitCode: 2 }),
-    });
-    await expect(failingAdapter.getCookies()).rejects.not.toThrow(sentinel);
-  });
-
-  test('keeps injected cookie names and values in sensitive stdin only', async () => {
-    const sentinelName = 'cookie-name-sentinel';
-    const sentinelValue = 'cookie-value-sentinel';
-    const observed: Parameters<typeof fakeSpawner>[1] = {};
-    const adapter = new AgentBrowserAdapter({
-      executablePath: '/tmp/agent-browser.js',
-      configPath: '/tmp/agent-browser.json',
-      session: 'cookie-injection-boundary',
-      spawnImpl: fakeSpawner({}, observed),
-    });
-
-    await adapter.setCookies([{
-      name: sentinelName,
-      value: sentinelValue,
-      domain: '.facebook.com',
-      path: '/',
-      secure: true,
-    }]);
-
-    expect(observed.input).toContain(sentinelName);
-    expect(observed.input).toContain(sentinelValue);
-    expect(observed.args).not.toContain('--json');
-    expect(JSON.stringify(observed.args)).not.toContain(sentinelName);
-    expect(JSON.stringify(observed.args)).not.toContain(sentinelValue);
-    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinelName);
-    expect(JSON.stringify(observed.options?.env)).not.toContain(sentinelValue);
   });
 
   test('requires explicit launch before navigation', async () => {

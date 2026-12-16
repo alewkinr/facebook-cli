@@ -7,3 +7,7 @@ Removed the duplicate version constant. Source and bundle both reported v1.0.2.
 ## outdated-auth-docs
 
 Replaced stale automatic sign-in guidance with Chrome ownership and explicit live opt-in. Checked command help.
+
+## obsolete-cookie-management
+
+No callers outside transfer tests. Removed conversion and private JSON path, retaining sensitive input and profile tests.
