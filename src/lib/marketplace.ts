@@ -1,3 +1,4 @@
+import { Failure } from './errors';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
 import { assertNoLoginPrompt, authManager, type AuthManager } from './auth';
 import logger from './logger';
@@ -236,7 +237,7 @@ export class MarketplaceManager {
     if (options.maxPrice !== undefined) url += '&maxPrice=' + Math.ceil(options.maxPrice);
 
     logger.info(`Searching marketplace for: ${options.query}`);
-    await page.navigate(url);
+    await page.navigate(url).catch(cause => { throw new Failure('NAVIGATION', cause); });
     await this.browser.humanDelay();
     await assertNoLoginPrompt(page);
 
@@ -274,7 +275,7 @@ export class MarketplaceManager {
       } catch {
         // Preserve the original wait/process failure as the actionable error.
       }
-      if (!explicitlyEmpty) throw error;
+      if (!explicitlyEmpty) throw new Failure('SCRAPE', error);
       logger.info('Marketplace reported no listings for this search');
       return [];
     }
@@ -312,11 +313,7 @@ export class MarketplaceManager {
     const url = `https://www.facebook.com/marketplace/item/${id}`;
 
     logger.info(`Fetching listing: ${id}`);
-    try {
-      await page.navigate(url);
-    } catch {
-      logger.warn('Navigation timeout, continuing anyway...');
-    }
+    await page.navigate(url).catch(cause => { throw new Failure('NAVIGATION', cause); });
     await this.browser.humanDelay();
 
     const currentUrl = await page.getUrl();

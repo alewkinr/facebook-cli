@@ -14,7 +14,6 @@ export interface Listing {
   url: string;
   postedAt: Date;
   category?: string;
-  sort?: 'newest' | 'cheapest';
   condition?: string;
 }
 

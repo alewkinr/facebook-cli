@@ -39,3 +39,7 @@ Use visible category names and require selected state or matching route. Reject 
 ## search-sort-order
 
 Creation time is unavailable locally, so request newest from the site. Stable local price sorting covers collected cards. Tested ties, nulls and limit.
+
+## classify-failures
+
+Centralized stable codes with original causes. Navigation now rejects stale content. Only explicit empty states bypass selector errors. Tested failure categories and page doubles.

@@ -1,0 +1,37 @@
+const guidance = {
+  AUTH: ['Facebook sign-in or verification required', 'Run facebook-cli login and quit dedicated Chrome after signing in.'],
+  PROFILE: ['Dedicated Chrome profile unavailable', 'Quit dedicated Chrome and check profile permissions.'],
+  BROWSER: ['Chrome connection failed', 'Check Google Chrome installation and retry.'],
+  NAVIGATION: ['Page navigation failed', 'Check connectivity and retry.'],
+  SCRAPE: ['Marketplace layout unavailable', 'Check Marketplace access and update the CLI.'],
+  CATEGORY: ['Unsupported or unverified category', 'Use an exact visible category label or omit --category.'],
+  INPUT: ['Minimum price cannot exceed maximum price', 'Check the search bounds.'],
+  MISSING: ['Listing not found', 'Check the listing ID and availability.'],
+  INTERNAL: ['Command or output failed', 'Retry with --debug.'],
+} as const;
+
+export type Code = keyof typeof guidance;
+export class Failure extends Error {
+  constructor(readonly code: Code, cause?: unknown) {
+    super(guidance[code][0], { cause });
+  }
+}
+
+export function classify(error: unknown, fallback: Code = 'INTERNAL'): Failure {
+  if (error instanceof Failure) return error;
+  const message = error instanceof Error ? error.message : '';
+  if (/profile|locked/i.test(message)) return new Failure('PROFILE', error);
+  if (/verification|session expired|facebook-cli login/i.test(message)) return new Failure('AUTH', error);
+  if (/category/i.test(message)) return new Failure('CATEGORY', error);
+  if (/Minimum price cannot exceed/.test(message)) return new Failure('INPUT', error);
+  if (/Listing not found/.test(message)) return new Failure('MISSING', error);
+  if (/Marketplace|selector/.test(message)) return new Failure('SCRAPE', error);
+  if (/Chrome|agent-browser|browser/i.test(message)) return new Failure('BROWSER', error);
+  return new Failure(fallback, error);
+}
+
+export function describeFailure(error: unknown) {
+  const {code} = classify(error);
+  const [message,recovery] = guidance[code];
+  return {code,message,recovery};
+}

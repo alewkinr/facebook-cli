@@ -202,7 +202,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     const restore = stubManagers(pageAsBrowserPage(page));
 
     try {
-      await expect(new MarketplaceManager().search({ query: 'unavailable' })).rejects.toThrow('no results');
+      await expect(new MarketplaceManager().search({ query: 'unavailable' })).rejects.toThrow('Marketplace layout');
     } finally {
       restore();
     }
@@ -295,14 +295,14 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     }
   });
 
-  test('returns null when listing navigation leaves the browser on stale content', async () => {
+  test('rejects when listing navigation leaves the browser on stale content', async () => {
     const page = new FakeMarketplacePage([], { title: 'Stale Home Content' });
     page.currentUrl = 'https://www.facebook.com/marketplace/item/7778';
     page.navigationError = true;
     const restore = stubManagers(pageAsBrowserPage(page));
 
     try {
-      await expect(new MarketplaceManager().getListing('777')).resolves.toBeNull();
+      await expect(new MarketplaceManager().getListing('777')).rejects.toThrow('navigation failed');
       expect(page.evaluated).toEqual([]);
     } finally {
       restore();
