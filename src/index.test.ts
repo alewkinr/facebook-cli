@@ -1,3 +1,4 @@
+import metadata from '../package.json';
 import { describe, test, expect } from 'bun:test';
 import { $ } from 'bun';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { join } from 'node:path';
 
 describe('CLI Integration Tests', () => {
   test('should display help', async () => {
-    const result = await $`bun run src/index.ts --help`.text();
+    const result = await $`bun --no-env-file src/index.ts --help`.text();
     const commandRows = result.split('\n').filter((line) => line.startsWith('  '));
 
     expect(result).toContain('facebook-cli');
@@ -23,7 +24,7 @@ describe('CLI Integration Tests', () => {
     let error: any;
 
     try {
-      await $`bun run src/index.ts ${command}`.quiet();
+      await $`bun --no-env-file src/index.ts ${command}`.quiet();
     } catch (caught) {
       error = caught;
     }
@@ -49,8 +50,8 @@ describe('CLI Integration Tests', () => {
   });
 
   test('should display version', async () => {
-    const result = await $`bun run src/index.ts --version`.text();
-    expect(result).toContain('1.0.0');
+    const result = await $`bun --no-env-file src/index.ts --version`.text();
+    expect(result.trim()).toBe('facebook-cli v' + metadata.version);
   });
 
   test('a fresh production bundle contains agent-browser without the removed browser dependency', async () => {
@@ -76,21 +77,21 @@ describe('CLI Integration Tests', () => {
   });
 
   test('marketplace search --help should work', async () => {
-    const result = await $`bun run src/index.ts search --help`.text();
+    const result = await $`bun --no-env-file src/index.ts search --help`.text();
     expect(result).toContain('Search Facebook Marketplace listings');
     expect(result).toContain('--query');
     expect(result).toContain('--format');
   });
 
   test('login help does not launch Chrome', async () => {
-    expect(await $`bun run src/index.ts login --help`.text()).toContain('Sign in manually');
+    expect(await $`bun --no-env-file src/index.ts login --help`.text()).toContain('Sign in manually');
   });
 
   test('should reject invalid numeric search options', async () => {
     const commands = [
-      () => $`bun run src/index.ts search --query desk --radius=-1`.quiet(),
-      () => $`bun run src/index.ts search --query desk --limit=1.5`.quiet(),
-      () => $`bun run src/index.ts search --query desk --min-price=-1`.quiet(),
+      () => $`bun --no-env-file src/index.ts search --query desk --radius=-1`.quiet(),
+      () => $`bun --no-env-file src/index.ts search --query desk --limit=1.5`.quiet(),
+      () => $`bun --no-env-file src/index.ts search --query desk --min-price=-1`.quiet(),
     ];
 
     for (const runCommand of commands) {
@@ -108,14 +109,11 @@ describe('CLI Integration Tests', () => {
   test('should reject an inverted price range before browser work', async () => {
     let error: any;
     try {
-      await $`bun run src/index.ts search --query desk --min-price 200 --max-price 100`.quiet();
+      await $`bun --no-env-file src/index.ts search --query desk --min-price 200 --max-price 100`.quiet();
     } catch (caught) {
       error = caught;
     }
     expect(error).toBeDefined();
     expect(error.exitCode).toBe(1);
   });
-});
-
-describe('CLI E2E Tests (requires credentials)', () => {
 });

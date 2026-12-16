@@ -16,7 +16,7 @@ A headless CLI tool built with Bun for exploring Facebook Marketplace using the 
 ```
 facebook-cli search --query <query> [options]
   --location, -l    Location string (e.g., "San Francisco, CA")
-  --radius, -r      Search radius in miles (default: 20)
+  --radius, -r      Search radius in miles with location
   --min-price       Minimum price
   --max-price       Maximum price
   --category        Category filter
@@ -37,7 +37,7 @@ Run `FACEBOOK_LIVE_TESTS=0 bun test --no-env-file` offline. Live tests require
 explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in dedicated profile.
 
 ## Command Options
-All commands support a `--headed` flag to show the browser window:
+Search and listing support a `--headed` flag to show the browser window:
 ```bash
 facebook-cli search --query "laptop" --headed
 facebook-cli listing --id 123 --headed

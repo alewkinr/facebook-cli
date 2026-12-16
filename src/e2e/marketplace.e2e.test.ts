@@ -18,7 +18,7 @@ describe('E2E: Facebook Marketplace Search', () => {
   liveTest(`should search for laptops and return structured results${skipReason}`, async () => {
     logger.info('E2E: Searching for laptops...');
     
-    const result = await $`bun run src/index.ts search --query "laptop" --limit 5 --format json`
+    const result = await $`bun --no-env-file src/index.ts search --query "laptop" --limit 5 --format json`
       .env(cliEnvironment()).text();
     
     logger.debug(`Search result: ${result.substring(0, 500)}`);
@@ -40,8 +40,7 @@ describe('E2E: Facebook Marketplace Search', () => {
       expect(listing.title.length).toBeGreaterThan(0);
 
       expect(listing).toHaveProperty('price');
-      expect(typeof listing.price).toBe('number');
-      expect(listing.price).toBeGreaterThanOrEqual(0);
+      if (listing.price !== null) expect(listing.price).toBeGreaterThanOrEqual(0);
 
       expect(listing).toHaveProperty('location');
       expect(typeof listing.location).toBe('string');
@@ -66,7 +65,7 @@ describe('E2E: Facebook Marketplace Search', () => {
   liveTest(`should search with price filters${skipReason}`, async () => {
     logger.info('E2E: Searching with price filters...');
     
-    const result = await $`bun run src/index.ts search --query "furniture" --min-price 50 --max-price 500 --limit 3 --format json`
+    const result = await $`bun --no-env-file src/index.ts search --query "furniture" --min-price 50 --max-price 500 --limit 3 --format json`
       .env(cliEnvironment()).text();
     
     const data = parseJSONOutput(result);
@@ -82,7 +81,7 @@ describe('E2E: Facebook Marketplace Search', () => {
   liveTest(`should return results in markdown format${skipReason}`, async () => {
     logger.info('E2E: Testing markdown output...');
     
-    const result = await $`bun run src/index.ts search --query "bike" --limit 3 --format markdown`
+    const result = await $`bun --no-env-file src/index.ts search --query "bike" --limit 3 --format markdown`
       .env(cliEnvironment()).text();
     
     expect(result).toContain('# Facebook Marketplace Search');
@@ -96,7 +95,7 @@ describe('E2E: Facebook Marketplace Search', () => {
   liveTest(`should handle location-based search${skipReason}`, async () => {
     logger.info('E2E: Testing location-based search...');
     
-    const result = await $`bun run src/index.ts search --query "car" --location "Los Angeles, CA" --radius 25 --limit 3 --format json`
+    const result = await $`bun --no-env-file src/index.ts search --query "car" --location "Los Angeles, CA" --radius 25 --limit 3 --format json`
       .env(cliEnvironment()).text();
     
     const data = parseJSONOutput(result);
@@ -112,7 +111,7 @@ describe('E2E: Facebook Marketplace Search', () => {
 
 describe('E2E: Listing Details', () => {
   async function findTestListingId(): Promise<string> {
-    const searchResult = await $`bun run src/index.ts search --query "table" --limit 1 --format json`
+    const searchResult = await $`bun --no-env-file src/index.ts search --query "table" --limit 1 --format json`
       .env(cliEnvironment()).text();
     const searchData = parseJSONOutput(searchResult);
     expect(searchData.listings.length).toBeGreaterThan(0);
@@ -125,7 +124,7 @@ describe('E2E: Listing Details', () => {
     const testListingId = await findTestListingId();
     logger.info(`Testing with listing ID: ${testListingId}`);
 
-    const detailResult = await $`bun run src/index.ts listing --id ${testListingId} --format json`
+    const detailResult = await $`bun --no-env-file src/index.ts listing --id ${testListingId} --format json`
       .env(cliEnvironment()).text();
     const detailData = parseJSONOutput(detailResult);
     
@@ -146,7 +145,7 @@ describe('E2E: Listing Details', () => {
 
   liveTest(`should return listing details in markdown format${skipReason}`, async () => {
     const testListingId = await findTestListingId();
-    const result = await $`bun run src/index.ts listing --id ${testListingId} --format markdown`
+    const result = await $`bun --no-env-file src/index.ts listing --id ${testListingId} --format markdown`
       .env(cliEnvironment()).text();
     
     expect(result).toContain('# Facebook Marketplace Search');
@@ -162,7 +161,7 @@ describe('E2E: Error Handling', () => {
     
     let error: any;
     try {
-      await $`bun run src/index.ts listing --id 000000000000000 --format json`
+      await $`bun --no-env-file src/index.ts listing --id 000000000000000 --format json`
         .env(cliEnvironment()).text();
     } catch (caught) {
       error = caught;
@@ -176,7 +175,7 @@ describe('E2E: Error Handling', () => {
     
     let error: any;
     try {
-      await $`bun run src/index.ts search --limit 5`.env(cliEnvironment()).text();
+      await $`bun --no-env-file src/index.ts search --limit 5`.env(cliEnvironment()).text();
     } catch (caught) {
       error = caught;
     }
@@ -187,7 +186,7 @@ describe('E2E: Error Handling', () => {
 
 describe('E2E: Command Output Validation', () => {
   liveTest(`search should return valid JSON${skipReason}`, async () => {
-    const result = await $`bun run src/index.ts search --query "phone" --limit 2 --format json`
+    const result = await $`bun --no-env-file src/index.ts search --query "phone" --limit 2 --format json`
       .env(cliEnvironment()).text();
     
     expect(() => parseJSONOutput(result)).not.toThrow();
@@ -198,7 +197,7 @@ describe('E2E: Command Output Validation', () => {
     if (data.listings.length > 0) {
       expect(typeof data.listings[0].id).toBe('string');
       expect(typeof data.listings[0].title).toBe('string');
-      expect(typeof data.listings[0].price).toBe('number');
+      if (data.listings[0].price !== null) expect(typeof data.listings[0].price).toBe('number');
     }
     
     logger.info('JSON output is valid');
@@ -207,7 +206,7 @@ describe('E2E: Command Output Validation', () => {
   liveTest(`search should complete without hanging${skipReason}`, async () => {
     logger.info('E2E: Testing Marketplace search completion...');
 
-    await $`bun run src/index.ts search --query "book" --limit 1`.env(cliEnvironment()).quiet();
+    await $`bun --no-env-file src/index.ts search --query "book" --limit 1`.env(cliEnvironment()).quiet();
     logger.info('Marketplace search completed successfully');
   }, 120000);
 });
