@@ -313,7 +313,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
 test('extracts a local HTML fixture through the real agent-browser adapter', async () => {
   const html = `<!doctype html><main role="main">
     <a href="/marketplace/item/901"><img alt="Desk dans Oakland, CA">125 EUR Desk Oakland, CA</a>
-    <a href="/marketplace/item/902">not-a-price Chair Oakland, CA</a>
+    <a href="/marketplace/item/902"><span>Gratuit</span> Chair Oakland, CA</a>
     <a href="/marketplace/item/not-a-number">invalid href</a>
   </main>`;
   const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
@@ -348,8 +348,8 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
 }, 120000);
 
 test('recognizes an explicit empty-result page through the real agent-browser adapter', async () => {
-  const html = '<!doctype html><main role="main"><div>No listings found</div></main>';
-  const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const html = '<!doctype html><main role="main"><div>Aucune annonce</div></main>';
+  let fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
   const adapter = new AgentBrowserAdapter({ session: `empty-fixture-${Date.now()}` });
   const fixturePage = new Proxy(adapter, {
     get(target, property, receiver) {
@@ -375,6 +375,11 @@ test('recognizes an explicit empty-result page through the real agent-browser ad
     await adapter.launch();
     await expect(new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'missing' }))
       .resolves.toEqual([]);
+    const manager = new MarketplaceManager(fixtureBrowser,fixtureAuth);
+    fixtureUrl = 'data:text/html,' + encodeURIComponent('<main role="main"><section>Unknown cards</section></main>');
+    await expect(manager.search({query:'missing'})).rejects.toThrow('Marketplace layout');
+    fixtureUrl = 'data:text/html,' + encodeURIComponent('<form action="/login"><input name="pass"></form>');
+    await expect(manager.search({query:'missing'})).rejects.toThrow('facebook-cli login');
   } finally {
     await adapter.close();
   }
@@ -462,7 +467,7 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     <a href="/marketplace/ Oakland, CA">Oakland, CA</a>
     <a href="/marketplace/profile/42">Alex Seller</a>
     <div>Solid oak table in excellent condition with a durable finish and carefully maintained hardware.</div>
-    <img src="https://example.com/avatar.jpg">
+    <meta http-equiv="Content-Security-Policy" content="img-src data:">
     <img src="https://static.example.fbcdn.net/table.jpg">
     <div>300 EUR</div>
   </main>`;
@@ -494,6 +499,13 @@ test('maps a local listing-details fixture through the real agent-browser adapte
       images: ['https://static.example.fbcdn.net/table.jpg'],
       seller: { id: '42', name: 'Alex Seller' },
     });
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><div role="heading" aria-level="1">Chaise</div></main>'`);
+    const alternate = new Proxy(fixturePage,{get(target,key) {
+      return key === 'navigate' ? async () => {} : Reflect.get(target,key);
+    }});
+    fixtureBrowser.getPage = () => alternate;
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({title:'Chaise',price:null,images:[]});
   } finally {
     await adapter.close();
   }

@@ -194,7 +194,7 @@ const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(
 
 const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   const main = document.querySelector('[role="main"]') || document.body;
-  const title = main.querySelector('h1')?.textContent?.trim() || 'Unknown Item';
+  const title = main.querySelector('h1, [role=heading][aria-level="1"]')?.textContent?.trim() || 'Unknown Item';
   const bodyText = document.body.textContent || '';
   const priceMatch = bodyText.match(/(?:[$€]\\s*[\\d\\s.,]+|[\\d\\s.,]+\\s*(?:€|EUR|USD|\\$))/i);
   const priceText = priceMatch?.[0] || Array.from(main.querySelectorAll('span')).find(el => /^(free|gratuit)$/i.test(el.textContent.trim()))?.textContent || '';
@@ -321,7 +321,7 @@ export class MarketplaceManager {
 
     let contentFound = false;
     for (let i = 0; i < 3; i += 1) {
-      const hasTitle = await page.getCount('h1');
+      const hasTitle = await page.getCount('h1') || await page.getCount('[role="heading"][aria-level="1"]');
       if (hasTitle > 0) {
         contentFound = true;
         break;
@@ -330,7 +330,7 @@ export class MarketplaceManager {
     }
 
     if (!contentFound) {
-      return null;
+      throw new Failure('SCRAPE');
     }
 
     const snapshot = assertDetailsSnapshot(await page.evaluate<ListingDetailsSnapshot>(DETAILS_SNAPSHOT_EXPRESSION));

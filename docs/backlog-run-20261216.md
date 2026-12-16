@@ -51,3 +51,7 @@ Removed duplicate scraper logs. Default stderr includes recovery. Debug allows o
 ## structured-json-errors
 
 Explicit JSON covers parser and handler errors. Subprocess tests parse stderr directly and check exit 1 with empty stdout.
+
+## marketplace-layout-fixtures
+
+Extended data pages for French empty results, login forms, unknown layouts and alternate headings with missing fields. Real adapter fixture checks.
