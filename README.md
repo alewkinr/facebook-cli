@@ -188,3 +188,8 @@ Default order follows Marketplace. `--sort newest` requests Marketplace creation
 order and relies on the site honoring it. `--sort cheapest` requests ascending
 prices and stably orders collected cards before truncating, unknown prices last.
 Neither option guarantees ordering beyond the collected results.
+
+For automation pass `--format json` explicitly. Search and listing failures exit
+1 and write one JSON document to stderr, e.g.
+`{"error":{"code":"AUTH","message":"…","recovery":"…"}}`.
+Successful JSON stays on stdout. `--debug` adds sanitized source coordinates.

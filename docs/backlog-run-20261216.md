@@ -47,3 +47,7 @@ Centralized stable codes with original causes. Navigation now rejects stale cont
 ## concise-cli-errors
 
 Removed duplicate scraper logs. Default stderr includes recovery. Debug allows only stack coordinates to avoid leaking exception text. Tested expiry and locks.
+
+## structured-json-errors
+
+Explicit JSON covers parser and handler errors. Subprocess tests parse stderr directly and check exit 1 with empty stdout.

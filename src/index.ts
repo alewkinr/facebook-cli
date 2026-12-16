@@ -3,7 +3,7 @@ import metadata from "../package.json";
 import { createCLI } from '@bunli/core';
 import { searchCommand, listingCommand } from './commands/marketplace';
 import { loginCommand } from './commands/login';
-import { reportFailure } from './lib/errors';
+import { describeFailure, Failure, reportFailure } from './lib/errors';
 
 async function main() {
   const cli = await createCLI({
@@ -16,7 +16,18 @@ async function main() {
   cli.command(searchCommand);
   cli.command(listingCommand);
 
-  await cli.run();
+  // Bunli prints validation errors and exits directly before dispatch.
+  const stderr = console.error;
+  const args = process.argv.slice(2);
+  if (args.includes('--format=json') || args.some((arg,i) => arg === '--format' && args[i+1] === 'json')) {
+    let reported = false;
+    console.error = (...parts) => {
+      if (String(parts[0]).startsWith('{"error":')) return stderr(...parts);
+      if (!reported) stderr(JSON.stringify({error: describeFailure(new Failure('USAGE'))}));
+      reported = true;
+    };
+  }
+  try { await cli.run(); } finally { console.error = stderr; }
 }
 
 main().catch((error) => {

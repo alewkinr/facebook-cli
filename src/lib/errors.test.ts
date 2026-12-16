@@ -20,3 +20,12 @@ test('failure diagnostics hide private data and default stacks', () => {
     expect(renderFailure(error,true)).toContain('.ts:');
   }
 });
+
+test('command errors are a single parseable JSON document', () => {
+  for (const args of [[], ['--query','x','--min-price','2','--max-price','1']]) {
+    const result = Bun.spawnSync([process.execPath,'--no-env-file','src/index.ts','search','--format','json',...args]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.length).toBe(0);
+    expect(JSON.parse(result.stderr.toString()).error.recovery).toBeTruthy();
+  }
+});

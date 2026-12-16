@@ -58,7 +58,7 @@ export async function runSearchCommand(
       console.log(JSON.stringify({ listings }, null, 2));
     }
   } catch (error) {
-    reportFailure(error,flags.debug);
+    reportFailure(error, flags.debug, flags.format === 'json');
   } finally {
     await browser.close();
   }
@@ -81,7 +81,7 @@ export async function runListingCommand(
       console.log(JSON.stringify(listing, null, 2));
     }
   } catch (error) {
-    reportFailure(error,flags.debug);
+    reportFailure(error, flags.debug, flags.format === 'json');
   } finally {
     await browser.close();
   }

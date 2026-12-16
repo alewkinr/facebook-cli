@@ -5,6 +5,7 @@ const guidance = {
   NAVIGATION: ['Page navigation failed', 'Check connectivity and retry.'],
   SCRAPE: ['Marketplace layout unavailable', 'Check Marketplace access and update the CLI.'],
   CATEGORY: ['Unsupported or unverified category', 'Use an exact visible category label or omit --category.'],
+  USAGE: ['Invalid command or options', 'Check --help for required flags.'],
   INPUT: ['Minimum price cannot exceed maximum price', 'Check the search bounds.'],
   MISSING: ['Listing not found', 'Check the listing ID and availability.'],
   INTERNAL: ['Command or output failed', 'Retry with --debug.'],
@@ -44,7 +45,10 @@ export function renderFailure(error: unknown, debug = false) {
   return info.message + '. ' + info.recovery + (debug ? '\n' + info.code + ' ' + (frames ?? []).join(' ') : '');
 }
 
-export function reportFailure(error: unknown, debug = false) {
-  console.error(renderFailure(error,debug));
+export function reportFailure(error: unknown, debug = false, json = false) {
+  const detail = renderFailure(error,debug);
+  console.error(json ? JSON.stringify({error: {
+    ...describeFailure(error), debug: debug ? detail.split('\n')[1] : undefined,
+  }}) : detail);
   process.exitCode = 1;
 }
