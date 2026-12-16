@@ -33,6 +33,7 @@ export interface AgentBrowserLaunchOptions {
   executablePath?: string;
   configPath?: string;
   session?: string;
+  runtimePath?: string;
   headed?: boolean;
   userAgent?: string;
   viewport?: { width: number; height: number };
@@ -218,6 +219,7 @@ export class AgentBrowserProcessRunner {
   readonly executablePath: string;
   readonly configPath: string;
   readonly session: string;
+  readonly runtimePath: string;
   private readonly headed: boolean;
   private readonly userAgent: string;
   private readonly timeoutMs: number;
@@ -231,6 +233,7 @@ export class AgentBrowserProcessRunner {
     this.session = validateSessionId(options.session ?? createSessionId());
     this.headed = options.headed ?? !config.runtime.headless;
     this.userAgent = options.userAgent ?? config.browser.userAgent;
+    this.runtimePath = options.runtimePath ?? process.execPath;
     this.timeoutMs = options.timeoutMs ?? config.browser.timeout;
     this.terminationGraceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
     this.environment = buildChildEnvironment(options.env);
@@ -326,7 +329,7 @@ export class AgentBrowserProcessRunner {
     secrets: readonly string[],
     sensitiveOutput = false,
   ): Promise<AgentBrowserProcessResult> {
-    const child = this.spawnImpl(this.executablePath, argumentsList, {
+    const child = this.spawnImpl(this.runtimePath, [this.executablePath, ...argumentsList], {
       cwd: dirname(this.configPath),
       detached: process.platform !== 'win32',
       env: this.environment,

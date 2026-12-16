@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,12 +85,16 @@ describe('agent-browser configuration and process boundary', () => {
     const manifest = JSON.parse(readFileSync(join(import.meta.dir, '../../package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       scripts?: Record<string, string>;
+      engines?: Record<string, string>;
     };
     const legacyBrowserPackage = ['play', 'wright'].join('');
 
     expect(manifest.dependencies?.['agent-browser']).toBe('0.36.0');
     expect(manifest.dependencies).not.toHaveProperty(legacyBrowserPackage);
     expect(manifest.scripts?.build).not.toContain(legacyBrowserPackage);
+    expect(manifest.scripts?.['browser:install']).toStartWith('bun ');
+    expect(manifest.scripts?.['browser:doctor']).toStartWith('bun ');
+    expect(manifest.engines).toEqual({ bun: '>=1.3.0' });
     expect(existsSync(join(import.meta.dir, '../../node_modules', legacyBrowserPackage))).toBe(false);
   });
 
@@ -111,6 +116,22 @@ describe('agent-browser configuration and process boundary', () => {
       cdp: null,
       executablePath: null,
     });
+  });
+
+  test('launches the pinned shim through Bun when node is absent from PATH', () => {
+    const environment = buildChildEnvironment({
+      ...process.env,
+      PATH: '/definitely-no-node-on-this-path',
+    });
+    const result = spawnSync(process.execPath, [resolveAgentBrowserExecutable(), '--version'], {
+      encoding: 'utf8',
+      env: environment,
+      timeout: 10000,
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('0.36.0');
   });
 
   test('allowlists runtime variables and drops Facebook and agent-browser overrides', () => {
@@ -169,6 +190,8 @@ describe('agent-browser configuration and process boundary', () => {
     });
 
     await expect(runner.runObservedBatch([['get', 'url']])).resolves.toEqual({ result: 'ok' });
+    expect(observed.command).toBe(process.execPath);
+    expect(observed.args?.[0]).toBe('/tmp/agent-browser.js');
     expect(observed.args).toContain('--json');
     expect(observed.input).toBe('[["get","url"]]');
     expect(observed.options?.detached).toBe(process.platform !== 'win32');
