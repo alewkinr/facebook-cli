@@ -1,3 +1,4 @@
+import { interruption } from './interrupt';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -266,6 +267,7 @@ export class AgentBrowserProcessRunner {
     // Automatic pinning creates extra tabs on CDP attach. Explicit selection in
     // every --bail batch prevents fallback to a user's tab if ours disappears.
     const batch = this.target ? [['tab', this.target], ...commands] : commands;
+    interruption.throwIfAborted();
     return this.runProcess(this.buildArguments(jsonOutput), JSON.stringify(batch), jsonOutput, secrets);
   }
 
@@ -414,12 +416,15 @@ export class AgentBrowserAdapter {
 
   async launch(): Promise<void> {
     if (this.launched) return;
-    if (this.chrome) {
-      this.connection = await this.connect(this.chrome, this.headed, buildChildEnvironment());
-      this.runner.bindChrome(this.connection.endpoint, this.connection.target);
-    }
-    this.closeRequired = true;
+    interruption.throwIfAborted();
     try {
+      if (this.chrome) {
+        this.connection = await this.connect(this.chrome, this.headed, buildChildEnvironment());
+        this.closeRequired = true;
+        this.runner.bindChrome(this.connection.endpoint, this.connection.target);
+      }
+      this.closeRequired = true;
+      interruption.throwIfAborted();
       if (this.connection) {
         await this.runner.runDirect(['tab', this.connection.target]);
       } else {

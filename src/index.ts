@@ -5,6 +5,8 @@ import { searchCommand, listingCommand } from './commands/marketplace';
 import { loginCommand } from './commands/login';
 import { describeFailure, Failure, reportFailure } from './lib/errors';
 
+import { listenForInterrupts, interruption } from './lib/interrupt';
+
 async function main() {
   const cli = await createCLI({
     name: 'facebook-cli',
@@ -27,7 +29,12 @@ async function main() {
       reported = true;
     };
   }
-  try { await cli.run(); } finally { console.error = stderr; }
+  const dispose = listenForInterrupts();
+  try { await cli.run(); } finally {
+    dispose();
+    console.error = stderr;
+    if (interruption.aborted) process.exitCode = 130;
+  }
 }
 
 main().catch((error) => {

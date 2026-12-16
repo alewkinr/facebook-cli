@@ -30,3 +30,20 @@ test('attached commands use the specified endpoint without launching a browser',
   expect(argv).not.toContain('--executable-path');
   expect(argv).not.toContain('--user-agent');
 });
+
+import { manualChrome } from '../lib/chrome-connection';
+import { listenForInterrupts } from '../lib/interrupt';
+
+test('interruption stops only the owned manual Chrome child', async () => {
+  const events = new EventEmitter();
+  const source = new AbortController();
+  const dispose = listenForInterrupts(events as typeof process, source);
+  const child = Object.assign(new EventEmitter(), {kill: mock(() => child.emit('exit',0))});
+  const launch = (() => child) as unknown as typeof spawn;
+  const pending = manualChrome({executable:'fixture',profile:'fixture'},launch,{},source.signal);
+  events.emit('SIGINT');
+  await pending;
+  dispose();
+  expect(child.kill).toHaveBeenCalledTimes(1);
+  expect(events.listenerCount('SIGTERM')).toBe(0);
+});

@@ -106,3 +106,20 @@ export async function connectChrome(chrome: Chrome, headed: boolean, env: NodeJS
     throw error;
   }
 }
+
+export async function manualChrome(chrome: Chrome, launch: typeof spawn, env: NodeJS.ProcessEnv, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const child = launch(chrome.executable, [
+    ...chromeProfileArgs(chrome.profile),
+    'https://www.facebook.com/',
+  ], { stdio: 'ignore', env });
+  const stop = () => child.kill('SIGTERM');
+  signal.addEventListener('abort', stop, {once:true});
+  await new Promise<void>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', code => {
+      if (code === 0) resolve();
+      else reject(new Error('Chrome exited unexpectedly. Close any other dedicated Chrome instance and retry facebook-cli login.'));
+    });
+  }).finally(() => signal.removeEventListener('abort', stop));
+}

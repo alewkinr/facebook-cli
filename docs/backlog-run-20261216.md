@@ -55,3 +55,7 @@ Explicit JSON covers parser and handler errors. Subprocess tests parse stderr di
 ## marketplace-layout-fixtures
 
 Extended data pages for French empty results, login forms, unknown layouts and alternate headings with missing fields. Real adapter fixture checks.
+
+## chrome-lifecycle-ownership
+
+Chrome connection owns manual and automated children or a borrowed tab. Adapter owns its session. Signals stop manual login or unwind automation at operation boundaries, with no login deadline. Checked startup and borrowed-tab cleanup.
