@@ -274,7 +274,7 @@ export class MarketplaceManager {
     logger.info(`Fetching listing: ${id}`);
     try {
       await page.navigate(url);
-    } catch (error) {
+    } catch {
       logger.warn('Navigation timeout, continuing anyway...');
     }
     await this.browser.humanDelay();

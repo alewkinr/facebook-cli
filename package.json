@@ -20,7 +20,7 @@
     "test": "bun test",
     "test:watch": "bun test --watch",
     "typecheck": "tsc --noEmit",
-    "lint": "echo 'No linter configured'",
+    "lint": "oxlint --deny-warnings src",
     "browser:install": "bun node_modules/agent-browser/bin/agent-browser.js install",
     "browser:doctor": "bun node_modules/agent-browser/bin/agent-browser.js doctor",
     "install:skill": "mkdir -p \"$HOME/.agents/skills/facebook-cli\" && cp skills/SKILL.md \"$HOME/.agents/skills/facebook-cli/SKILL.md\"",
@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "oxlint": "1.98.0",
     "typescript": "^5"
   },
   "dependencies": {

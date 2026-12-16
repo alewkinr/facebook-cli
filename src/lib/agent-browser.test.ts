@@ -247,7 +247,7 @@ describe('agent-browser configuration and process boundary', () => {
 
   test('times out and terminates a stuck child process', async () => {
     let child: FakeChild | undefined;
-    const spawnImpl = ((command, args, options) => {
+    const spawnImpl = ((_command, _args, _options) => {
       child = new FakeChild({ hang: true });
       return child as never;
     }) as SpawnFunction;
@@ -285,7 +285,7 @@ describe('agent-browser configuration and process boundary', () => {
 describe('agent-browser adapter', () => {
   test('closes its unique session deterministically', async () => {
     const calls: string[][] = [];
-    const spawnImpl = ((command, args, options) => {
+    const spawnImpl = ((command, args, _options) => {
       const child = new FakeChild({ stdout: '{"result":"ok"}' });
       child.stdin.on('data', (chunk) => {
         if (chunk.length > 0) {

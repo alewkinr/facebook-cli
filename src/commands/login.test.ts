@@ -7,7 +7,7 @@ import { AgentBrowserProcessRunner } from '../lib/agent-browser';
 test('manual Chrome waits for exit and Marketplace reuses its exact profile', async () => {
   const chrome = { executable: '/test/Google Chrome', profile: '/test/private profile' };
   const child = new EventEmitter();
-  const launch = mock((...args: unknown[]) => child);
+  const launch = mock((..._args: unknown[]) => child);
   let finished = false;
   const pending = runLoginCommand(chrome, launch as unknown as typeof spawn).then(() => { finished = true; });
   await Promise.resolve();

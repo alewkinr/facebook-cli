@@ -11,3 +11,7 @@ Replaced stale automatic sign-in guidance with Chrome ownership and explicit liv
 ## obsolete-cookie-management
 
 No callers outside transfer tests. Removed conversion and private JSON path, retaining sensitive input and profile tests.
+
+## placeholder-lint-command
+
+Pinned Oxlint with warnings fatal. A disposable debugger statement failed lint and the cleaned tree passed.
