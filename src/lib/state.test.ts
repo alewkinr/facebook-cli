@@ -28,3 +28,13 @@ test('unseen tracking commits only after success and isolates queries',()=>{
   expect(state.unseen({...options,query:'bike rack'},rows).listings).toHaveLength(1);
   expect(state.unseen(options,rows,true).listings).toHaveLength(1);
 });
+
+test('history compares known observations only in matching currency',()=>{
+  const state = new LocalState(root);
+  const item = {id:'7',price:25,currency:'USD'} as Listing;
+  expect(state.observe(item).priceChange).toBeUndefined();
+  expect(state.observe(item).priceChange?.dropped).toBe(false);
+  expect(state.observe({...item,price:null}).observedAt).toBeUndefined();
+  expect(state.observe({...item,currency:'EUR',price:10}).priceChange).toBeUndefined();
+  expect(new LocalState(root).observe({...item,price:20}).priceChange).toMatchObject({delta:-5,dropped:true});
+});

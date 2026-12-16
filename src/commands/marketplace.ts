@@ -22,6 +22,7 @@ export interface SearchCommandFlags {
   sort?: 'newest' | 'cheapest';
   limit?: number;
   format: 'json' | 'markdown';
+  'track-prices'?: boolean;
   debug?: boolean;
   headed: boolean;
 }
@@ -29,6 +30,7 @@ export interface SearchCommandFlags {
 export interface ListingCommandFlags {
   id: string;
   format: 'json' | 'markdown';
+  'track-prices'?: boolean;
   debug?: boolean;
   headed: boolean;
 }
@@ -75,7 +77,8 @@ export async function runSearchCommand(
     closed = true;
     const pending = flags['new-only'] || flags['reset-seen']
       ? state.unseen(filters,rows,flags['reset-seen']) : undefined;
-    const listings = pending?.listings ?? rows;
+    const visible = pending?.listings ?? rows;
+    const listings = flags['track-prices'] ? visible.map(row => state.observe(row)) : visible;
     if (flags.format === 'markdown') {
       console.log(toMarkdownListings(listings));
     } else {
@@ -96,6 +99,11 @@ export async function runListingCommand(
 ): Promise<void> {
   try {
     browser.setHeadless(!flags.headed);
+    const state = new LocalState();
+    const fetchListing = async (id:string) => {
+      const row = await marketplace.getListing(id);
+      return row && flags['track-prices'] ? state.observe(row) : row;
+    };
     const ids = flags.id.split(',').map(id => id.trim());
     if (ids.length > 1) {
       const results = [];
@@ -103,7 +111,7 @@ export async function runListingCommand(
       for (const id of ids) {
         try {
           if (blocked) throw new Error('Facebook verification required');
-          const listing = /^\d+$/.test(id) && await marketplace.getListing(id);
+          const listing = /^\d+$/.test(id) && await fetchListing(id);
           if (!listing) throw new Error('Listing not found');
           results.push({id,listing});
         } catch (cause) {
@@ -118,7 +126,7 @@ export async function runListingCommand(
         : JSON.stringify({results},null,2));
       return;
     }
-    const listing = await marketplace.getListing(flags.id);
+    const listing = await fetchListing(flags.id);
 
     if (!listing) throw new Error('Listing not found');
 
@@ -172,6 +180,7 @@ export const searchCommand = defineCommand({
     format: option(z.enum(['json', 'markdown']).default('json'), {
       description: 'Output format',
     }),
+    'track-prices': option(z.boolean().default(false), {description:'Record dated prices and report changes'}),
     debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
     headed: option(z.coerce.boolean().default(false), {
       description: 'Show browser window (headed mode)',
@@ -190,6 +199,7 @@ export const listingCommand = defineCommand({
     format: option(z.enum(['json', 'markdown']).default('json'), {
       description: 'Output format',
     }),
+    'track-prices': option(z.boolean().default(false), {description:'Record dated prices and report changes'}),
     debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
     headed: option(z.coerce.boolean().default(false), {
       description: 'Show browser window (headed mode)',

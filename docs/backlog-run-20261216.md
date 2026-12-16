@@ -75,3 +75,7 @@ Save only validated filters in owner-only files with atomic replacement. Explici
 ## new-only-results
 
 Track per normalized filter set excluding limit. Commit after cleanup and output so failed requests can retry. Tested repeat, reset, uncommitted and overlapping searches.
+
+## listing-price-history
+
+Opt-in local observations preserve default output. Compare against last known amount for each ID and currency. Checked repeats, nulls, currency switches and drops.

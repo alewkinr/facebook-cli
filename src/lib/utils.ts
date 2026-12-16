@@ -22,6 +22,10 @@ export function toMarkdownListings(listings: any[]): string {
   
   listings.forEach((listing, index) => {
     markdown += `## ${index + 1}. ${listing.title}\n`;
+    if (listing.priceChange) {
+      const {dropped,delta,previous,since} = listing.priceChange;
+      markdown += `- **Price ${dropped ? 'drop' : 'change'}:** ${delta} ${listing.currency} (from ${previous} on ${since})\n`;
+    }
     markdown += `- **ID:** ${listing.id}\n`;
     markdown += `- **Price:** ${listing.price === null ? "Unknown" : (listing.currency === "USD" ? "$" : "") + listing.price + " " + listing.currency}\n`;
     markdown += `- **Location:** ${listing.location}\n`;

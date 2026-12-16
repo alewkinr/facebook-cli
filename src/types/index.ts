@@ -2,6 +2,8 @@ export interface Listing {
   id: string;
   title: string | null;
   price: number | null;
+  observedAt?: string;
+  priceChange?: { previous:number; since:string; delta:number; dropped:boolean };
   currency: string;
   location: string;
   description?: string;

@@ -30,6 +30,23 @@ export class LocalState {
     renameSync(temp,path);
   }
 
+  observe(row: Listing, now = new Date()): Listing {
+    if (row.price === null) return row;
+    const observation = z.object({at:z.string(),price:z.number()});
+    const data = this.read('prices',z.record(z.string(),z.array(observation)));
+    const key = JSON.stringify([row.id,row.currency]);
+    const series = data[key] ?? [];
+    const previous = series.at(-1);
+    const current = {at:now.toISOString(),price:row.price};
+    series.push(current);
+    this.write('prices',{...data,[key]:series});
+    if (!previous) return {...row,observedAt:current.at};
+    const delta = Number((row.price-previous.price).toFixed(2));
+    return {...row,observedAt:current.at,priceChange:{
+      previous:previous.price, since:previous.at, delta, dropped:delta < 0,
+    }};
+  }
+
   unseen(options: Filters, rows: Listing[], reset = false) {
     const data = this.read('seen',z.record(z.string(),z.array(z.string())));
     // Zod normalizes property order. Changing the page size keeps the same identity.

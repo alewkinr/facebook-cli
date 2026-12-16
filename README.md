@@ -209,3 +209,7 @@ apply to one run. Local JSON files live under `~/.facebook-cli`. Run one writer 
 IDs after successful output. Filters including sort identify a search, excluding
 limit and saved name. `--reset-seen` replaces that history with the current batch.
 The limit applies before unseen filtering.
+
+Add `--track-prices` to search or listing to record known displayed prices
+in prices.json. JSON includes observedAt and, after a prior observation in the same
+currency, priceChange with previous price, date, signed delta and dropped flag.
