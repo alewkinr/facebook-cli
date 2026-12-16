@@ -1,5 +1,5 @@
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
-import { authManager, type AuthManager } from './auth';
+import { assertNoLoginPrompt, authManager, type AuthManager } from './auth';
 import logger from './logger';
 import type { Listing, SearchOptions } from '../types';
 
@@ -233,12 +233,14 @@ export class MarketplaceManager {
     logger.info(`Searching marketplace for: ${options.query}`);
     await page.navigate(url);
     await this.browser.humanDelay();
+    await assertNoLoginPrompt(page);
 
     if (options.location) await this.setLocationFilter(page, options.location, options.radius);
 
     try {
       await page.waitForSelector(RESULTS_SELECTOR, 10000);
     } catch (error) {
+      await assertNoLoginPrompt(page);
       let explicitlyEmpty = false;
       try {
         explicitlyEmpty = await page.evaluate<boolean>(EMPTY_RESULTS_EXPRESSION);
@@ -278,6 +280,7 @@ export class MarketplaceManager {
     await this.browser.humanDelay();
 
     const currentUrl = await page.getUrl();
+    await assertNoLoginPrompt(page, currentUrl);
     const currentItemId = currentUrl.match(/\/marketplace\/item\/(\d+)/)?.[1];
     if (currentItemId !== id) {
       logger.error('Listing navigation did not reach the requested item');
@@ -341,10 +344,10 @@ export class MarketplaceManager {
       await this.browser.humanDelay(3000);
     } catch (error) {
       logger.error(error, 'Failed to set location filter');
+      throw new Error('Failed to set Marketplace location filter', { cause: error });
     }
   }
 
-      throw new Error('Failed to set Marketplace location filter', { cause: error });
   private async setRadiusInDialog(page: BrowserPage, radius: number): Promise<void> {
     const requestedKilometers = radius * 1.609344;
     const radiusKm = ['10', '25', '50', '100', '250'].reduce((closest, candidate) => (
@@ -373,9 +376,9 @@ export class MarketplaceManager {
       if (!clicked) throw new Error(`No radius option found for ${radiusKm} km`);
       return;
     }
+
+    throw new Error('Marketplace radius control not found');
   }
 }
 
-
-    throw new Error('Marketplace radius control not found');
 export const marketplaceManager = new MarketplaceManager();

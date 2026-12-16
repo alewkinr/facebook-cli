@@ -1,16 +1,7 @@
 import { spawnSync } from 'child_process';
 import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'fs';
-import { homedir } from 'os';
-import { join } from 'path';
-
-const DEFAULT_SESSION_DIR = join(homedir(), '.config', 'facebook-cli', 'sessions');
-
 export const config = {
   facebook: {
-    email: process.env.FACEBOOK_EMAIL || '',
-    password: process.env.FACEBOOK_PASSWORD || '',
-    sessionDir: process.env.FACEBOOK_SESSION_DIR || DEFAULT_SESSION_DIR,
-    headless: process.env.FACEBOOK_HEADLESS !== 'false',
     slowMo: parseInt(process.env.FACEBOOK_SLOW_MO || '0', 10),
   },
   runtime: {
@@ -45,12 +36,12 @@ export function removeExtendedAcl(path: string, platform = process.platform): vo
 }
 
 export function ensureSessionDir(
-  sessionDir = config.facebook.sessionDir,
+  sessionDir: string,
   platform = process.platform,
 ): string {
   if (platform === 'win32') {
     throw new Error(
-      'Secure Facebook session storage is not supported on Windows; cookie persistence is disabled',
+      'Secure Facebook session storage is not supported on Windows; profile persistence is disabled',
     );
   }
 
@@ -77,14 +68,4 @@ export function ensureSessionDir(
   }
 
   return resolvedSessionDir;
-}
-
-export function getSessionPath(sessionDir = config.facebook.sessionDir): string {
-  return join(sessionDir, 'cookies.json');
-}
-
-export function validateConfig(): void {
-  if (!config.facebook.email || !config.facebook.password) {
-    throw new Error('FACEBOOK_EMAIL and FACEBOOK_PASSWORD must be set in .env file');
-  }
 }

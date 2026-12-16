@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { AgentBrowserAdapter } from './agent-browser';
 import { marketplaceManager, MarketplaceManager } from './marketplace';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
@@ -58,14 +55,14 @@ class FakeMarketplacePage {
     return 0;
   }
 
-    if (expression.includes('no listings found')) return this.explicitlyEmpty as T;
   async evaluate<T>(expression: string): Promise<T> {
     this.evaluated.push(expression);
-    if (expression.includes('const wanted')) return this.hasRadiusOption as T;
-    if (expression.includes('const element = document.querySelector')) return this.hasSuggestions as T;
     if (expression.includes('imgAlt')) return this.searchSnapshots as T;
+    if (expression.includes('no listings found')) return this.explicitlyEmpty as T;
     if (expression.includes('?.value')) return this.locationValue as T;
     if (expression.includes('const main')) return this.details as T;
+    if (expression.includes('const wanted')) return this.hasRadiusOption as T;
+    if (expression.includes('const element = document.querySelector')) return this.hasSuggestions as T;
     return true as T;
   }
 
@@ -196,6 +193,9 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
       await expect(new MarketplaceManager().search({ query: 'no such item' })).resolves.toEqual([]);
     } finally {
       restore();
+    }
+  });
+
   test('propagates a results wait failure when no explicit empty state is present', async () => {
     const page = new FakeMarketplacePage([], undefined, false);
     const restore = stubManagers(pageAsBrowserPage(page));
@@ -238,9 +238,6 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
         .rejects.toThrow('Failed to set Marketplace location filter');
     } finally {
       restoreMissingOption();
-    }
-  });
-
     }
   });
 
@@ -346,6 +343,9 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
     expect(listings[0]).toMatchObject({ id: '901', title: 'Desk', price: 125, location: 'Oakland, CA' });
   } finally {
     await adapter.close();
+  }
+}, 120000);
+
 test('recognizes an explicit empty-result page through the real agent-browser adapter', async () => {
   const html = '<!doctype html><main role="main"><div>No listings found</div></main>';
   const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
@@ -376,9 +376,6 @@ test('recognizes an explicit empty-result page through the real agent-browser ad
       .resolves.toEqual([]);
   } finally {
     await adapter.close();
-  }
-}, 120000);
-
   }
 }, 120000);
 
@@ -502,42 +499,29 @@ test('maps a local listing-details fixture through the real agent-browser adapte
 }, 120000);
 
 describe('MarketplaceManager live coverage', () => {
-  const hasCredentials = Boolean(config.facebook.email && config.facebook.password);
-  const credentialedTest = hasCredentials ? test : test.skip;
-  const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
-  const originalSessionDir = config.facebook.sessionDir;
-  let temporarySessionRoot = '';
-
+  const liveEnabled = process.env.FACEBOOK_LIVE_TESTS === '1';
+  const liveTest = liveEnabled ? test : test.skip;
+  const skipReason = liveEnabled ? '' : ' [skipped: requires FACEBOOK_LIVE_TESTS=1 and manual login]';
   beforeEach(async () => {
-    temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-marketplace-live-'));
-    config.facebook.sessionDir = join(temporarySessionRoot, 'sessions');
     await browserManager.close();
     config.runtime.disableDelays = false;
   });
 
-  afterEach(async () => {
-    try {
-      await browserManager.close();
-    } finally {
-      config.facebook.sessionDir = originalSessionDir;
-      if (temporarySessionRoot) rmSync(temporarySessionRoot, { recursive: true, force: true });
-      temporarySessionRoot = '';
-    }
-  });
+  afterEach(async () => { await browserManager.close(); });
 
-  credentialedTest(`searches Facebook Marketplace${skipReason}`, async () => {
+  liveTest(`searches Facebook Marketplace${skipReason}`, async () => {
     const listings = await marketplaceManager.search({ query: 'laptop', limit: 5 });
     expect(Array.isArray(listings)).toBe(true);
   }, 120000);
 
-  credentialedTest(`gets Facebook Marketplace listing details${skipReason}`, async () => {
+  liveTest(`gets Facebook Marketplace listing details${skipReason}`, async () => {
     const listings = await marketplaceManager.search({ query: 'furniture', limit: 1 });
     expect(listings.length).toBeGreaterThan(0);
     const details = await marketplaceManager.getListing(listings[0]!.id);
     expect(details).toMatchObject({ id: listings[0]!.id });
   }, 120000);
 
-  credentialedTest(`handles an empty Facebook Marketplace result${skipReason}`, async () => {
+  liveTest(`handles an empty Facebook Marketplace result${skipReason}`, async () => {
     await expect(marketplaceManager.search({ query: 'xyznonexistent12345', limit: 5 })).resolves.toEqual([]);
   }, 120000);
 });

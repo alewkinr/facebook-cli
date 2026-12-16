@@ -29,7 +29,7 @@ describe('session storage', () => {
     const sessionDir = join(root, 'sessions');
 
     expect(() => ensureSessionDir(sessionDir, 'win32')).toThrow(
-      'Secure Facebook session storage is not supported on Windows; cookie persistence is disabled',
+      'Secure Facebook session storage is not supported on Windows; profile persistence is disabled',
     );
     expect(existsSync(sessionDir)).toBe(false);
   });

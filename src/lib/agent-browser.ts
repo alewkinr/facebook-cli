@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { config } from '../config';
+import { connectChrome } from './chrome-connection';
 
 export type AgentBrowserCommand = readonly string[];
 
@@ -30,10 +31,11 @@ export interface CookieCommandMapping {
 }
 
 export interface AgentBrowserLaunchOptions {
+  chrome?: { executable: string; profile: string };
   executablePath?: string;
+  runtimePath?: string;
   configPath?: string;
   session?: string;
-  runtimePath?: string;
   headed?: boolean;
   userAgent?: string;
   viewport?: { width: number; height: number };
@@ -217,9 +219,11 @@ export class AgentBrowserError extends Error {
 
 export class AgentBrowserProcessRunner {
   readonly executablePath: string;
+  readonly runtimePath: string;
   readonly configPath: string;
   readonly session: string;
-  readonly runtimePath: string;
+  private endpoint?: string;
+  private target?: string;
   private readonly headed: boolean;
   private readonly userAgent: string;
   private readonly timeoutMs: number;
@@ -229,16 +233,22 @@ export class AgentBrowserProcessRunner {
 
   constructor(options: AgentBrowserLaunchOptions = {}) {
     this.executablePath = options.executablePath ?? resolveAgentBrowserExecutable();
+    this.runtimePath = options.runtimePath ?? process.execPath;
     this.configPath = options.configPath ?? resolveAgentBrowserConfig();
     this.session = validateSessionId(options.session ?? createSessionId());
+
     this.headed = options.headed ?? !config.runtime.headless;
     this.userAgent = options.userAgent ?? config.browser.userAgent;
-    this.runtimePath = options.runtimePath ?? process.execPath;
     this.timeoutMs = options.timeoutMs ?? config.browser.timeout;
     this.terminationGraceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
     this.environment = buildChildEnvironment(options.env);
     this.spawnImpl = options.spawnImpl ?? ((command, args, spawnOptions) =>
       spawn(command, args, spawnOptions) as unknown as SpawnedProcess);
+  }
+
+  bindChrome(endpoint: string, target: string): void {
+    this.target = target;
+    this.endpoint = endpoint;
   }
 
   buildArguments(jsonOutput: boolean): string[] {
@@ -256,10 +266,9 @@ export class AgentBrowserProcessRunner {
       this.configPath,
       '--session',
       this.session,
-      '--headed',
-      String(this.headed),
-      '--user-agent',
-      this.userAgent,
+      ...(this.endpoint
+        ? ['--cdp', this.endpoint, '--no-pin-tab']
+        : ['--headed', String(this.headed), '--user-agent', this.userAgent]),
     ];
   }
 
@@ -271,7 +280,7 @@ export class AgentBrowserProcessRunner {
     } catch (error) {
       throw new AgentBrowserError('agent-browser returned malformed JSON', { cause: error });
     }
-    return parsed;
+    return this.target && Array.isArray(parsed) ? parsed.slice(1) : parsed;
   }
 
   async runSensitiveBatch(
@@ -319,7 +328,10 @@ export class AgentBrowserProcessRunner {
       }
     }
 
-    return this.runProcess(this.buildArguments(jsonOutput), JSON.stringify(commands), jsonOutput, secrets);
+    // Automatic pinning creates extra tabs on CDP attach. Explicit selection in
+    // every --bail batch prevents fallback to a user's tab if ours disappears.
+    const batch = this.target ? [['tab', this.target], ...commands] : commands;
+    return this.runProcess(this.buildArguments(jsonOutput), JSON.stringify(batch), jsonOutput, secrets);
   }
 
   private async runProcess(
@@ -451,10 +463,15 @@ export class AgentBrowserAdapter {
   readonly session: string;
   private readonly runner: AgentBrowserProcessRunner;
   private readonly viewport: { width: number; height: number };
+  private readonly chrome: AgentBrowserLaunchOptions['chrome'];
+  private readonly headed: boolean;
+  private connection?: Awaited<ReturnType<typeof connectChrome>>;
   private launched = false;
   private closeRequired = false;
 
-  constructor(options: AgentBrowserLaunchOptions = {}) {
+  constructor(options: AgentBrowserLaunchOptions = {}, private readonly connect = connectChrome) {
+    this.chrome = options.chrome;
+    this.headed = options.headed ?? !config.runtime.headless;
     this.runner = new AgentBrowserProcessRunner(options);
     this.session = this.runner.session;
     this.viewport = options.viewport ?? config.browser.viewport;
@@ -462,12 +479,20 @@ export class AgentBrowserAdapter {
 
   async launch(): Promise<void> {
     if (this.launched) return;
+    if (this.chrome) {
+      this.connection = await this.connect(this.chrome, this.headed, buildChildEnvironment());
+      this.runner.bindChrome(this.connection.endpoint, this.connection.target);
+    }
     this.closeRequired = true;
     try {
-      await this.runner.runObservedBatch([
-        ['open'],
-        ['set', 'viewport', String(this.viewport.width), String(this.viewport.height)],
-      ]);
+      if (this.connection) {
+        await this.runner.runDirect(['tab', this.connection.target]);
+      } else {
+        await this.runner.runObservedBatch([
+          ['open'],
+          ['set', 'viewport', String(this.viewport.width), String(this.viewport.height)],
+        ]);
+      }
       this.launched = true;
     } catch (error) {
       await this.close().catch(() => undefined);
@@ -544,6 +569,16 @@ export class AgentBrowserAdapter {
   async close(): Promise<void> {
     if (!this.closeRequired) return;
 
+    try {
+      await this.closeSession();
+    } finally {
+      const connection = this.connection;
+      this.connection = undefined;
+      await connection?.close();
+    }
+  }
+
+  private async closeSession(): Promise<void> {
     let closeError: unknown;
     for (let attempt = 0; attempt < SESSION_CLOSE_ATTEMPTS; attempt += 1) {
       try {

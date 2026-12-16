@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { createCLI } from '@bunli/core';
 import { searchCommand, listingCommand } from './commands/marketplace';
+import { loginCommand } from './commands/login';
 import logger from './lib/logger';
 
 async function main() {
@@ -10,7 +11,7 @@ async function main() {
     version: '1.0.0',
   });
 
-  // Register marketplace commands
+  cli.command(loginCommand);
   cli.command(searchCommand);
   cli.command(listingCommand);
 

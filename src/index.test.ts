@@ -3,11 +3,7 @@ import { $ } from 'bun';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { config, validateConfig } from './config';
 
-const hasCredentials = Boolean(config.facebook.email && config.facebook.password);
-const credentialedTest = hasCredentials ? test : test.skip;
-const skipReason = hasCredentials ? '' : ' [skipped: FACEBOOK_EMAIL and FACEBOOK_PASSWORD are absent]';
 
 describe('CLI Integration Tests', () => {
   test('should display help', async () => {
@@ -86,18 +82,8 @@ describe('CLI Integration Tests', () => {
     expect(result).toContain('--format');
   });
 
-  test('should reject missing credentials before browser work', () => {
-    const originalEmail = config.facebook.email;
-    const originalPassword = config.facebook.password;
-    config.facebook.email = '';
-    config.facebook.password = '';
-
-    try {
-      expect(() => validateConfig()).toThrow('FACEBOOK_EMAIL and FACEBOOK_PASSWORD must be set');
-    } finally {
-      config.facebook.email = originalEmail;
-      config.facebook.password = originalPassword;
-    }
+  test('login help does not launch Chrome', async () => {
+    expect(await $`bun run src/index.ts login --help`.text()).toContain('Sign in manually');
   });
 
   test('should reject invalid numeric search options', async () => {
@@ -132,43 +118,4 @@ describe('CLI Integration Tests', () => {
 });
 
 describe('CLI E2E Tests (requires credentials)', () => {
-  credentialedTest(`marketplace search with valid credentials${skipReason}`, async () => {
-    const temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-index-search-'));
-    try {
-      const result = await $`bun run src/index.ts search --query laptop --limit 2 --format json`
-        .env({ ...process.env, FACEBOOK_SESSION_DIR: join(temporarySessionRoot, 'sessions'), LOG_LEVEL: 'error' })
-        .text();
-      const data = JSON.parse(result);
-      expect(data).toHaveProperty('listings');
-      expect(Array.isArray(data.listings)).toBe(true);
-    } finally {
-      rmSync(temporarySessionRoot, { recursive: true, force: true });
-    }
-  }, 60000); // 60 second timeout for browser automation
-
-  credentialedTest(`marketplace listing with valid credentials${skipReason}`, async () => {
-    const temporarySessionRoot = mkdtempSync(join(tmpdir(), 'facebook-cli-index-listing-'));
-    const environment = {
-      ...process.env,
-      FACEBOOK_SESSION_DIR: join(temporarySessionRoot, 'sessions'),
-      LOG_LEVEL: 'error',
-    };
-    try {
-      const searchResult = await $`bun run src/index.ts search --query chair --limit 1 --format json`
-        .env(environment)
-        .text();
-      const data = JSON.parse(searchResult);
-      expect(data.listings.length).toBeGreaterThan(0);
-
-      const listingId = data.listings[0].id;
-      const result = await $`bun run src/index.ts listing --id ${listingId} --format json`
-        .env(environment)
-        .text();
-      const listingData = JSON.parse(result);
-      expect(listingData).toHaveProperty('id');
-      expect(listingData).toHaveProperty('title');
-    } finally {
-      rmSync(temporarySessionRoot, { recursive: true, force: true });
-    }
-  }, 60000);
 });

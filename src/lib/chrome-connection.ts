@@ -1,0 +1,108 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { lstatSync, readlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromeProfileArgs } from './chrome';
+
+type Chrome = { executable: string; profile: string };
+const locked = 'Facebook CLI profile is locked. Quit the dedicated Chrome instance or finish the other command and retry.';
+
+export function verifyListener(chrome: Chrome, pid: string, port: number): void {
+  const command = spawnSync('ps', ['-ww', '-p', pid, '-o', 'command='], { encoding: 'utf8' }).stdout?.trim();
+  const listener = spawnSync('lsof', ['-nP', '-a', '-p', pid, '-iTCP:' + port, '-sTCP:LISTEN', '-Fn'],
+    { encoding: 'utf8' }).stdout;
+  if (!command?.startsWith(chrome.executable + ' ')
+    || !(' ' + command + ' ').includes(' --user-data-dir=' + chrome.profile + ' ')
+    || !listener?.split('\n').includes('n127.0.0.1:' + port)) {
+    throw new Error(locked);
+  }
+}
+
+async function request(port: number, path: string, method = 'GET') {
+  const response = await fetch(`http://127.0.0.1:${port}/json/${path}`, {
+    method, redirect: 'error', signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new Error('Dedicated Chrome connection failed. Quit that instance and retry.');
+  return response;
+}
+
+export async function attachChrome(chrome: Chrome, port = 9222) {
+  const lock = join(chrome.profile, 'SingletonLock');
+  if (!lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(locked);
+  const pid = readlinkSync(lock).match(/-(\d+)$/)?.[1];
+  if (!pid) throw new Error(locked);
+  verifyListener(chrome, pid, port);
+  const version = await (await request(port, 'version')).json() as { webSocketDebuggerUrl: string };
+  const endpoint = version.webSocketDebuggerUrl;
+  if (!endpoint?.startsWith(`ws://127.0.0.1:${port}/devtools/browser/`)) throw new Error(locked);
+  verifyListener(chrome, pid, port);
+  return endpoint;
+}
+
+async function launchChrome(chrome: Chrome, headed: boolean, env: NodeJS.ProcessEnv) {
+  const child = spawn(chrome.executable, [
+    ...chromeProfileArgs(chrome.profile),
+    '--remote-debugging-port=0', ...(headed ? [] : ['--headless=new']), 'about:blank',
+  ], { stdio: ['ignore', 'ignore', 'pipe'], env });
+  const exited = new Promise<void>(resolve => child.once('close', () => resolve()));
+  const stop = async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    const timeout = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 10000);
+    try {
+      await exited;
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+  try {
+    // Chrome reports its unique local endpoint on stderr. Never forward browser logs.
+    const endpoint = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out starting dedicated Chrome.')), 20000);
+      const finish = () => clearTimeout(timer);
+      child.once('error', error => { finish(); reject(error); });
+      child.once('exit', () => { finish(); reject(new Error('Dedicated Chrome exited during startup. ' + locked)); });
+      let tail = '';
+      const listen = (data: Buffer) => {
+        tail = (tail + data.toString()).slice(-4096);
+        const match = tail.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)\s/i);
+        if (!match) return;
+        finish();
+        child.stderr.off('data', listen);
+        child.stderr.resume();
+        resolve(match[1]!);
+      };
+      child.stderr.on('data', listen);
+    });
+    return { endpoint, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+export async function connectChrome(chrome: Chrome, headed: boolean, env: NodeJS.ProcessEnv, portHint = 9222) {
+  const lock = lstatSync(join(chrome.profile, 'SingletonLock'), { throwIfNoEntry: false });
+  const browser = lock
+    ? { endpoint: await attachChrome(chrome, portHint), stop: async () => {} }
+    : await launchChrome(chrome, headed, env);
+  const port = Number(new URL(browser.endpoint).port);
+  try {
+    const tab = await (await request(port, 'new?about:blank', 'PUT')).json() as { id: string };
+    if (!/^[a-f0-9]+$/i.test(tab.id)) throw new Error('Chrome did not create a command tab.');
+    return {
+      endpoint: browser.endpoint,
+      target: tab.id,
+      async close() {
+        if (lock) {
+          await request(port, 'close/' + tab.id).then(r => r.text());
+        } else {
+          await browser.stop();
+        }
+      },
+    };
+  } catch (error) {
+    await browser.stop();
+    throw error;
+  }
+}

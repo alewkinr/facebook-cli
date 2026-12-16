@@ -6,11 +6,14 @@ A headless CLI tool for exploring Facebook Marketplace using the pinned `agent-b
 
 - **Marketplace Search**: Search for listings by keyword, location, price range, and category
 - **Listing Details**: Get detailed information about specific listings
-- **Automatic Authentication**: Uses credentials from `.env` file, maintains sessions
-- **Headless Operation**: Runs entirely in background, no browser window shown
+- **Manual login**: Sign in once in regular Google Chrome
+- **Headless Operation**: Search and listing run in the background by default
 - **LLM-Ready Output**: Supports JSON and Markdown output formats
 
 ## Installation
+
+Requires Bun 1.3 or newer. Node.js is not required: the project invokes the
+pinned `agent-browser` launcher through the active Bun runtime.
 
 ```bash
 # Clone the repository
@@ -20,24 +23,32 @@ cd facebook-cli
 # Install dependencies
 bun install
 
-# Install the agent-browser-managed browser
-bun run browser:install
-bun run browser:doctor
-
-# Copy environment file
-cp .env.example .env
-
-# Edit .env with your Facebook credentials
-# FACEBOOK_EMAIL=your-email@example.com
-# FACEBOOK_PASSWORD=your-password
+bun run build
 ```
 
 ## Usage
 
-### Global Options
+### Sign in
 
-All commands support the following option:
-- `--headed` - Show the browser window (defaults to headless)
+Install regular Google Chrome in its standard location on macOS or Linux.
+Run `facebook-cli login` (or `bun run src/index.ts login` from the checkout).
+Complete Facebook sign-in and any Google verification yourself. Chrome runs
+directly without agent-browser or a login deadline. Quit the dedicated Chrome
+instance when finished (on macOS use Cmd+Q in that instance). Closing the window
+alone may leave Chrome running. Exiting Chrome does not confirm authentication.
+
+Run `facebook-cli search --query laptop --limit 1`, then
+`facebook-cli listing --id <returned-id>` to check reuse. Both commands use
+the pinned agent-browser with the same regular Chrome executable and profile.
+When the profile is free, the CLI starts Chrome directly on a temporary local
+debugging port, connects agent-browser, then quits that Chrome process. Add
+`--headed` to see it.
+
+If the dedicated browser is already running with `--remote-debugging-port=9222`,
+search and listing reuse it. The CLI checks the profile lock, Chrome process and
+local listener with `ps` and `lsof` before connecting. Each command opens and
+selects a fresh tab, then closes only that tab. Existing windows stay open and
+retain their current display mode. Manual login always runs without debugging.
 
 ### Marketplace Commands
 
@@ -70,17 +81,14 @@ bun run src/index.ts listing --id 1234567890 --format markdown
 
 ## Configuration
 
-Create a `.env` file in the project root:
+Chrome manages session state in `~/.facebook-cli/chrome-profile` (owner-only,
+outside the checkout). Keep the entire directory private. The CLI ignores legacy
+credentials, `FACEBOOK_SESSION_DIR` and exported cookie files. Your personal Chrome
+profile stays separate. Use `FACEBOOK_SLOW_MO` for extra delay in milliseconds.
 
-```bash
-FACEBOOK_EMAIL=your-email@example.com
-FACEBOOK_PASSWORD=your-password
-# Optional: set an absolute path for isolated tests. If omitted, the secure
-# default is ~/.config/facebook-cli/sessions.
-# FACEBOOK_SESSION_DIR=/private/tmp/facebook-cli-test-session
-FACEBOOK_HEADLESS=true
-FACEBOOK_SLOW_MO=0
-```
+Run one command at a time. If the profile is locked, quit the dedicated Chrome
+instance and wait for other commands to finish. Leave Chrome's locks intact.
+For an expired session or verification prompt, run `facebook-cli login` again.
 
 ## Output Formats
 
@@ -130,35 +138,9 @@ bun test --watch
 bun test src/lib/browser.test.ts
 ```
 
-**Note:** The full suite includes live Facebook E2E tests and requires `FACEBOOK_EMAIL`, `FACEBOOK_PASSWORD`, network access, an installed agent-browser browser, and a writable `FACEBOOK_SESSION_DIR`. Credentialed tests are explicitly skipped, with their reasons shown in test output, when credentials are absent. Use an isolated absolute session directory for local test runs:
-
-```bash
-FACEBOOK_SESSION_DIR=/private/tmp/facebook-cli-test-session bun test
-```
-
-## Browser behavior
-
-The CLI uses the project-local `agent-browser` executable at the exact version pinned in `package.json`. It starts a unique, non-persistent browser session for each command, uses a fixed desktop viewport and user agent, and preserves the configured human-like delays and scrolling. These measures do not guarantee avoidance of detection or bypass Facebook security controls.
-
-## Session and cookie security
-
-The canonical `cookies.json` remains the source of session state. The adapter maps supported cookie attributes explicitly and preserves the existing owner-only directory/file checks, ACL cleanup, atomic replacement, and `0600` file mode. Partitioned cookies are not representable by the current agent-browser cookie model; they are omitted from injection and reported only as an aggregate count. The source cookie file is replaced only after authentication succeeds.
-
-Never put credentials or cookies in shell arguments, logs, prompts, or shared artifacts. `agent-browser` is trusted in Bun because its required lifecycle script installs its browser runtime; no other dependency lifecycle scripts are trusted.
-
-## Browser diagnostics
-
-```bash
-bun run browser:install
-bun run browser:doctor
-```
-
-If the doctor check reports a missing browser, rerun `bun run browser:install`. For login challenges, rerun a command with `--headed` and complete only authorized account steps. Do not bypass 2FA, CAPTCHA, checkpoint, or consent controls.
-
-The CLI includes several measures to reduce unnecessary automation bursts:
-- Random delays (1-5 seconds) between actions
-- Human-like scrolling behavior
-- Session persistence to reduce login frequency
+Use `FACEBOOK_LIVE_TESTS=0 bun test --no-env-file` for offline testing.
+Local HTML fixtures require the agent-browser test runtime (`bun run browser:install`).
+Live tests require explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in CLI profile.
 
 ## Architecture
 
@@ -168,7 +150,7 @@ src/
     marketplace.ts    # Marketplace commands
   lib/
     agent-browser.ts  # agent-browser process adapter
-    browser.ts        # browser session and cookie manager
+    browser.ts        # browser session manager
     auth.ts           # Authentication & session handling
     marketplace.ts    # Marketplace scraping logic
     utils.ts          # Utility functions
@@ -190,12 +172,6 @@ bun run dev
 # Build for production
 bun run build
 ```
-
-## Security Notes
-
-- Credentials are stored in `.env` (do not commit this file)
-- On POSIX systems, session cookies are stored in `~/.config/facebook-cli/sessions/` with owner-only directory and file permissions. Cookie persistence is disabled on Windows because its filesystem permission model cannot provide these guarantees through the Node/Bun APIs used here.
-- No credential logging or exposure in output
 
 ## Disclaimer
 
