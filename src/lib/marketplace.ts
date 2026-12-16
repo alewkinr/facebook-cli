@@ -228,7 +228,10 @@ export class MarketplaceManager {
   async search(options: SearchOptions): Promise<Listing[]> {
     await this.auth.ensureLoggedIn();
     const page = this.browser.getPage();
-    const url = `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(options.query)}`;
+    let url = `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(options.query)}`;
+    // Widen fractional bounds for whole-unit controls, then check exact amounts locally.
+    if (options.minPrice !== undefined) url += '&minPrice=' + Math.floor(options.minPrice);
+    if (options.maxPrice !== undefined) url += '&maxPrice=' + Math.ceil(options.maxPrice);
 
     logger.info(`Searching marketplace for: ${options.query}`);
     await page.navigate(url);

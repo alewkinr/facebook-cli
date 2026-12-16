@@ -23,3 +23,7 @@ Frozen lockfile, pinned Bun and explicit live disable keep CI independent of acc
 ## unknown-price-looks-free
 
 Missing prices serialize as null and render as Unknown. Any bound excludes them because matching cannot be established. Tested free and unknown cards.
+
+## price-filters-miss-matches
+
+Send whole-unit bounds rounded outward and retain exact inclusive checks if the site ignores them. Tested equal bounds against unfiltered cards.

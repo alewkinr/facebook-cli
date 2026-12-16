@@ -162,7 +162,8 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     const restore = stubManagers(pageAsBrowserPage(page));
 
     try {
-      const listings = await new MarketplaceManager().search({ query: 'desk', minPrice: 100, maxPrice: 200 });
+      const listings = await new MarketplaceManager().search({ query: 'desk', minPrice: 125, maxPrice: 125 });
+      expect(page.navigatedTo[0]).toContain("minPrice=125&maxPrice=125");
       expect(listings).toHaveLength(1);
       expect(listings[0]).toMatchObject({ id: '1', price: 125, currency: 'USD' });
     } finally {
