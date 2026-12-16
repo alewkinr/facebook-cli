@@ -5,6 +5,7 @@ const guidance = {
   NAVIGATION: ['Page navigation failed', 'Check connectivity and retry.'],
   SCRAPE: ['Marketplace layout unavailable', 'Check Marketplace access and update the CLI.'],
   CATEGORY: ['Unsupported or unverified category', 'Use an exact visible category label or omit --category.'],
+  SAVED: ['Invalid or missing saved search', 'Check search --list-saved.'],
   USAGE: ['Invalid command or options', 'Check --help for required flags.'],
   INPUT: ['Minimum price cannot exceed maximum price', 'Check the search bounds.'],
   MISSING: ['Listing not found', 'Check the listing ID and availability.'],

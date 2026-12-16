@@ -67,3 +67,7 @@ Five ordered stages avoid cascading errors. Only fixed labels and guidance leave
 ## batch-listings
 
 Sequential requests preserve input order and single-ID compatibility. Per-ID errors survive partial failure. Tested one cleanup and exit 1.
+
+## saved-searches
+
+Save only validated filters in owner-only files with atomic replacement. Explicit overrides are temporary. Verified restart, list and removal using a disposable home.

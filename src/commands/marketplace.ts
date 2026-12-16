@@ -1,3 +1,4 @@
+import { LocalState } from '../lib/state';
 import { defineCommand, option } from '@bunli/core';
 import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
@@ -6,14 +7,18 @@ import { toMarkdownListings } from '../lib/utils';
 import { describeFailure, reportFailure } from '../lib/errors';
 
 export interface SearchCommandFlags {
-  query: string;
+  query?: string;
+  save?: string;
+  run?: string;
+  'list-saved'?: boolean;
+  'remove-saved'?: string;
   location?: string;
   radius?: number;
   'min-price'?: number;
   'max-price'?: number;
   category?: string;
   sort?: 'newest' | 'cheapest';
-  limit: number;
+  limit?: number;
   format: 'json' | 'markdown';
   debug?: boolean;
   headed: boolean;
@@ -33,23 +38,34 @@ export async function runSearchCommand(
   flags: SearchCommandFlags,
   marketplace: MarketplaceCommands = marketplaceManager,
   browser: BrowserCommands = browserManager,
+  state = new LocalState(),
 ): Promise<void> {
   try {
-    if (flags['min-price'] !== undefined && flags['max-price'] !== undefined
-      && flags['min-price'] > flags['max-price']) {
+    if (flags['list-saved'] || flags['remove-saved']) {
+      console.log(JSON.stringify(state.saved(flags['remove-saved'],null)));
+      return;
+    }
+    const filters = state.resolve(flags.run,flags);
+    if (filters['min-price'] !== undefined && filters['max-price'] !== undefined
+      && filters['min-price'] > filters['max-price']) {
       throw new Error('Minimum price cannot exceed maximum price');
     }
 
+    if (flags.save) {
+      state.saved(flags.save,filters);
+      console.log(JSON.stringify({saved:flags.save}));
+      return;
+    }
     browser.setHeadless(!flags.headed);
     const listings = await marketplace.search({
-      query: flags.query,
-      location: flags.location,
-      radius: flags.radius,
-      minPrice: flags['min-price'],
-      maxPrice: flags['max-price'],
-      category: flags.category,
-      sort: flags.sort,
-      limit: flags.limit,
+      query: filters.query,
+      location: filters.location,
+      radius: filters.radius,
+      minPrice: filters['min-price'],
+      maxPrice: filters['max-price'],
+      category: filters.category,
+      sort: filters.sort,
+      limit: filters.limit,
     });
 
     if (flags.format === 'markdown') {
@@ -113,7 +129,11 @@ export const searchCommand = defineCommand({
   name: 'search',
   description: 'Search Facebook Marketplace listings',
   options: {
-    query: option(z.string().min(1), {
+    save: option(z.string().min(1).optional(), {description:'Save filters without searching'}),
+    run: option(z.string().min(1).optional(), {description:'Run saved filters with overrides'}),
+    'list-saved': option(z.boolean().default(false), {description:'List saved searches'}),
+    'remove-saved': option(z.string().min(1).optional(), {description:'Remove saved search'}),
+    query: option(z.string().min(1).optional(), {
       description: 'Search query',
       short: 'q',
     }),
@@ -135,7 +155,7 @@ export const searchCommand = defineCommand({
     category: option(z.string().optional(), {
       description: 'Category filter',
     }),
-    limit: option(z.coerce.number().finite().int().positive().default(20), {
+    limit: option(z.coerce.number().finite().int().positive().optional(), {
       description: 'Maximum results',
     }),
     format: option(z.enum(['json', 'markdown']).default('json'), {

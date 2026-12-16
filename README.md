@@ -199,3 +199,8 @@ Successful JSON stays on stdout. `--debug` adds sanitized source coordinates.
 `listing --id 123,456` shares a session and returns ordered `results` on stdout.
 Each entry contains `id` and either `listing` or `error`. Partial failure exits 1.
 A verification prompt blocks further requests. Single IDs retain their original output.
+
+Save filters without opening Chrome using `search --save desks --query desk --limit 5`.
+Use `search --list-saved`, `search --run desks --limit 10` or
+`search --remove-saved desks`. Saving replaces that name. Explicit filter overrides
+apply to one run. Local JSON files live under `~/.facebook-cli`. Run one writer at a time.
