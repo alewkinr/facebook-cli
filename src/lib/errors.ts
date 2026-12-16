@@ -35,3 +35,16 @@ export function describeFailure(error: unknown) {
   const [message,recovery] = guidance[code];
   return {code,message,recovery};
 }
+
+export function renderFailure(error: unknown, debug = false) {
+  const info = describeFailure(error);
+  // Only allow source coordinates, never exception text, URLs or local paths.
+  const frames = debug && error instanceof Error
+    ? error.stack?.match(/[\w-]+\.[jt]s:\d+:\d+/g)?.slice(0,6) : undefined;
+  return info.message + '. ' + info.recovery + (debug ? '\n' + info.code + ' ' + (frames ?? []).join(' ') : '');
+}
+
+export function reportFailure(error: unknown, debug = false) {
+  console.error(renderFailure(error,debug));
+  process.exitCode = 1;
+}

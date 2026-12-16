@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
 import { toMarkdownListings } from '../lib/utils';
-import logger from '../lib/logger';
+import { reportFailure } from '../lib/errors';
 
 export interface SearchCommandFlags {
   query: string;
@@ -15,12 +15,14 @@ export interface SearchCommandFlags {
   sort?: 'newest' | 'cheapest';
   limit: number;
   format: 'json' | 'markdown';
+  debug?: boolean;
   headed: boolean;
 }
 
 export interface ListingCommandFlags {
   id: string;
   format: 'json' | 'markdown';
+  debug?: boolean;
   headed: boolean;
 }
 
@@ -56,8 +58,7 @@ export async function runSearchCommand(
       console.log(JSON.stringify({ listings }, null, 2));
     }
   } catch (error) {
-    logger.error(error, 'Search failed');
-    process.exitCode = 1;
+    reportFailure(error,flags.debug);
   } finally {
     await browser.close();
   }
@@ -80,8 +81,7 @@ export async function runListingCommand(
       console.log(JSON.stringify(listing, null, 2));
     }
   } catch (error) {
-    logger.error(error, 'Failed to fetch listing');
-    process.exitCode = 1;
+    reportFailure(error,flags.debug);
   } finally {
     await browser.close();
   }
@@ -119,6 +119,7 @@ export const searchCommand = defineCommand({
     format: option(z.enum(['json', 'markdown']).default('json'), {
       description: 'Output format',
     }),
+    debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
     headed: option(z.coerce.boolean().default(false), {
       description: 'Show browser window (headed mode)',
     }),
@@ -136,6 +137,7 @@ export const listingCommand = defineCommand({
     format: option(z.enum(['json', 'markdown']).default('json'), {
       description: 'Output format',
     }),
+    debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
     headed: option(z.coerce.boolean().default(false), {
       description: 'Show browser window (headed mode)',
     }),

@@ -1,3 +1,6 @@
+import { reportFailure } from '../lib/errors';
+import { option } from '@bunli/core';
+import { z } from 'zod';
 import { defineCommand } from '@bunli/core';
 import { spawn } from 'node:child_process';
 import { buildChildEnvironment } from '../lib/agent-browser';
@@ -22,5 +25,8 @@ export async function runLoginCommand(chrome = prepareChrome(), launch = spawn):
 export const loginCommand = defineCommand({
   name: 'login',
   description: 'Sign in manually with Google Chrome and quit it when done',
-  handler: async () => runLoginCommand(),
+  options: { debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}) },
+  handler: async ({flags}) => {
+    try { await runLoginCommand(); } catch (error) { reportFailure(error, flags.debug); }
+  },
 });

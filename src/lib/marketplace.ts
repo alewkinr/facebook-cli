@@ -1,7 +1,6 @@
 import { Failure } from './errors';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
 import { assertNoLoginPrompt, authManager, type AuthManager } from './auth';
-import logger from './logger';
 import type { Listing, SearchOptions } from '../types';
 
 const SEARCH_CARD_SELECTOR = 'a[href*="/marketplace/item/"]';
@@ -236,7 +235,6 @@ export class MarketplaceManager {
     if (options.minPrice !== undefined) url += '&minPrice=' + Math.floor(options.minPrice);
     if (options.maxPrice !== undefined) url += '&maxPrice=' + Math.ceil(options.maxPrice);
 
-    logger.info(`Searching marketplace for: ${options.query}`);
     await page.navigate(url).catch(cause => { throw new Failure('NAVIGATION', cause); });
     await this.browser.humanDelay();
     await assertNoLoginPrompt(page);
@@ -276,7 +274,6 @@ export class MarketplaceManager {
         // Preserve the original wait/process failure as the actionable error.
       }
       if (!explicitlyEmpty) throw new Failure('SCRAPE', error);
-      logger.info('Marketplace reported no listings for this search');
       return [];
     }
 
@@ -312,7 +309,6 @@ export class MarketplaceManager {
     const page = this.browser.getPage();
     const url = `https://www.facebook.com/marketplace/item/${id}`;
 
-    logger.info(`Fetching listing: ${id}`);
     await page.navigate(url).catch(cause => { throw new Failure('NAVIGATION', cause); });
     await this.browser.humanDelay();
 
@@ -320,7 +316,6 @@ export class MarketplaceManager {
     await assertNoLoginPrompt(page, currentUrl);
     const currentItemId = currentUrl.match(/\/marketplace\/item\/(\d+)/)?.[1];
     if (currentItemId !== id) {
-      logger.error('Listing navigation did not reach the requested item');
       return null;
     }
 
@@ -335,7 +330,6 @@ export class MarketplaceManager {
     }
 
     if (!contentFound) {
-      logger.error('Listing content not found');
       return null;
     }
 
@@ -344,7 +338,6 @@ export class MarketplaceManager {
   }
 
   private async setLocationFilter(page: BrowserPage, location: string, radius?: number): Promise<void> {
-    logger.info(`Setting location filter to: ${location}`);
 
     try {
       await this.browser.humanDelay(2000);
@@ -380,7 +373,6 @@ export class MarketplaceManager {
       if (!applied) throw new Error('Marketplace location apply button not found');
       await this.browser.humanDelay(3000);
     } catch (error) {
-      logger.error(error, 'Failed to set location filter');
       throw new Error('Failed to set Marketplace location filter', { cause: error });
     }
   }

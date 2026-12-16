@@ -43,3 +43,7 @@ Creation time is unavailable locally, so request newest from the site. Stable lo
 ## classify-failures
 
 Centralized stable codes with original causes. Navigation now rejects stale content. Only explicit empty states bypass selector errors. Tested failure categories and page doubles.
+
+## concise-cli-errors
+
+Removed duplicate scraper logs. Default stderr includes recovery. Debug allows only stack coordinates to avoid leaking exception text. Tested expiry and locks.

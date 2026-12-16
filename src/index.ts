@@ -3,7 +3,7 @@ import metadata from "../package.json";
 import { createCLI } from '@bunli/core';
 import { searchCommand, listingCommand } from './commands/marketplace';
 import { loginCommand } from './commands/login';
-import logger from './lib/logger';
+import { reportFailure } from './lib/errors';
 
 async function main() {
   const cli = await createCLI({
@@ -20,6 +20,5 @@ async function main() {
 }
 
 main().catch((error) => {
-  logger.error(error, 'Unhandled error');
-  process.exit(1);
+  reportFailure(error, process.argv.includes('--debug'));
 });
