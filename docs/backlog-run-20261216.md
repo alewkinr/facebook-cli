@@ -63,3 +63,7 @@ Chrome connection owns manual and automated children or a borrowed tab. Adapter 
 ## doctor-command
 
 Five ordered stages avoid cascading errors. Only fixed labels and guidance leave the diagnostic. Simulated each failure and verified cleanup. Never invoked live doctor.
+
+## batch-listings
+
+Sequential requests preserve input order and single-ID compatibility. Per-ID errors survive partial failure. Tested one cleanup and exit 1.

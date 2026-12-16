@@ -170,3 +170,15 @@ describe('Marketplace command handlers', () => {
     expect(process.exitCode).toBe(1);
   });
 });
+
+test('command batch keeps input order across partial failure and closes once',async()=>{
+  const deps = commandDependencies();
+  await runListingCommand({...listingFlags,id:'3,1,2'},{
+    ...deps.marketplace,getListing:async id=>id==='1'?null:{...listing,id},
+  },deps.browser);
+  const {results} = JSON.parse(output[0]!);
+  expect(results.map((r: Listing)=>r.id)).toEqual(['3','1','2']);
+  expect(results[1].error.code).toBe('MISSING');
+  expect(deps.state.closed).toBe(1);
+  expect(process.exitCode).toBe(1);
+});

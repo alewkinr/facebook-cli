@@ -195,3 +195,7 @@ For automation pass `--format json` explicitly. Search and listing failures exit
 Successful JSON stays on stdout. `--debug` adds sanitized source coordinates.
 
 `facebook-cli doctor` runs live access checks in order, reporting JSON on stdout and exiting 1 on failure. Dependent checks are marked skipped.
+
+`listing --id 123,456` shares a session and returns ordered `results` on stdout.
+Each entry contains `id` and either `listing` or `error`. Partial failure exits 1.
+A verification prompt blocks further requests. Single IDs retain their original output.

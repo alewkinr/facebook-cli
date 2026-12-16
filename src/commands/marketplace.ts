@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
 import { toMarkdownListings } from '../lib/utils';
-import { reportFailure } from '../lib/errors';
+import { describeFailure, reportFailure } from '../lib/errors';
 
 export interface SearchCommandFlags {
   query: string;
@@ -71,6 +71,28 @@ export async function runListingCommand(
 ): Promise<void> {
   try {
     browser.setHeadless(!flags.headed);
+    const ids = flags.id.split(',').map(id => id.trim());
+    if (ids.length > 1) {
+      const results = [];
+      let blocked = false;
+      for (const id of ids) {
+        try {
+          if (blocked) throw new Error('Facebook verification required');
+          const listing = /^\d+$/.test(id) && await marketplace.getListing(id);
+          if (!listing) throw new Error('Listing not found');
+          results.push({id,listing});
+        } catch (cause) {
+          const error = describeFailure(cause);
+          blocked = error.code === 'AUTH';
+          results.push({id,error});
+          process.exitCode = 1;
+        }
+      }
+      console.log(flags.format === 'markdown'
+        ? results.map(row => row.listing ? toMarkdownListings([row.listing]) : row.id + ': ' + row.error.message).join('\n')
+        : JSON.stringify({results},null,2));
+      return;
+    }
     const listing = await marketplace.getListing(flags.id);
 
     if (!listing) throw new Error('Listing not found');
@@ -132,7 +154,7 @@ export const listingCommand = defineCommand({
   description: 'Get detailed information about a specific listing',
   options: {
     id: option(z.string().min(1), {
-      description: 'Listing ID',
+      description: 'Listing ID or comma-separated IDs',
     }),
     format: option(z.enum(['json', 'markdown']).default('json'), {
       description: 'Output format',
