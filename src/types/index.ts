@@ -14,6 +14,7 @@ export interface Listing {
   url: string;
   postedAt: Date;
   category?: string;
+  sort?: 'newest' | 'cheapest';
   condition?: string;
 }
 
@@ -24,6 +25,7 @@ export interface SearchOptions {
   minPrice?: number;
   maxPrice?: number;
   category?: string;
+  sort?: 'newest' | 'cheapest';
   limit?: number;
 }
 

@@ -12,6 +12,7 @@ export interface SearchCommandFlags {
   'min-price'?: number;
   'max-price'?: number;
   category?: string;
+  sort?: 'newest' | 'cheapest';
   limit: number;
   format: 'json' | 'markdown';
   headed: boolean;
@@ -45,6 +46,7 @@ export async function runSearchCommand(
       minPrice: flags['min-price'],
       maxPrice: flags['max-price'],
       category: flags.category,
+      sort: flags.sort,
       limit: flags.limit,
     });
 
@@ -107,6 +109,7 @@ export const searchCommand = defineCommand({
     'max-price': option(z.coerce.number().finite().nonnegative().optional(), {
       description: 'Maximum price',
     }),
+    sort: option(z.enum(['newest', 'cheapest']).optional(), { description: 'Order by newest or cheapest' }),
     category: option(z.string().optional(), {
       description: 'Category filter',
     }),

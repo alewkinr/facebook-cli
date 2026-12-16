@@ -229,6 +229,8 @@ export class MarketplaceManager {
     await this.auth.ensureLoggedIn();
     const page = this.browser.getPage();
     let url = `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(options.query)}`;
+    if (options.sort === 'newest') url += '&sortBy=creation_time_descend';
+    if (options.sort === 'cheapest') url += '&sortBy=price_ascend';
     // Widen fractional bounds for whole-unit controls, then check exact amounts locally.
     if (options.minPrice !== undefined) url += '&minPrice=' + Math.floor(options.minPrice);
     if (options.maxPrice !== undefined) url += '&maxPrice=' + Math.ceil(options.maxPrice);
@@ -299,7 +301,9 @@ export class MarketplaceManager {
       idle = seen.size === before ? idle + 1 : 0;
     }
     if (!seen.size) throw new Error('Marketplace search layout did not contain recognizable cards');
-    return [...matches.values()].slice(0, limit);
+    const rows = [...matches.values()];
+    if (options.sort === 'cheapest') rows.sort((a,b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+    return rows.slice(0, limit);
   }
 
   async getListing(id: string): Promise<Listing | null> {

@@ -35,3 +35,7 @@ Collect by ID before each scroll. Stop after two stagnant batches or 30 total to
 ## ignored-category-filter
 
 Use visible category names and require selected state or matching route. Reject unsupported or unconfirmed choices. Tested three outcomes with doubles. Live labels unverified.
+
+## search-sort-order
+
+Creation time is unavailable locally, so request newest from the site. Stable local price sorting covers collected cards. Tested ties, nulls and limit.

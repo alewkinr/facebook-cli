@@ -180,3 +180,11 @@ This tool uses browser automation to interact with Facebook. This may violate Fa
 ## License
 
 MIT
+
+Search accepts an exact visible category label via `--category`. Prices without
+a known amount appear as null and any price bound excludes them. Search reads
+up to 30 batches, stopping at the limit or after two batches without new IDs.
+Default order follows Marketplace. `--sort newest` requests Marketplace creation
+order and relies on the site honoring it. `--sort cheapest` requests ascending
+prices and stably orders collected cards before truncating, unknown prices last.
+Neither option guarantees ordering beyond the collected results.

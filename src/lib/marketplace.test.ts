@@ -567,3 +567,14 @@ test('category must be available and verified before reading results', async () 
     }
   } finally { restore(); }
 });
+
+test('sort keeps price ties stable and drops unknown last before slicing', async () => {
+  const page = new FakeMarketplacePage(['Desk','$5','$2','$2'].map((text,i) => ({text,href:'/marketplace/item/'+i})));
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const manager = new MarketplaceManager();
+    expect((await manager.search({query:'x',sort:'cheapest',limit:2})).map(r=>r.id)).toEqual(['2','3']);
+    await manager.search({query:'x',sort:'newest',limit:1});
+    expect(page.navigatedTo[1]).toContain('creation_time_descend');
+  } finally { restore(); }
+});
