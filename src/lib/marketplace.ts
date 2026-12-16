@@ -255,18 +255,29 @@ export class MarketplaceManager {
       return [];
     }
 
-    for (let i = 0; i < 3; i += 1) await this.browser.humanScroll();
-
-    const snapshots = assertSearchSnapshots(await page.evaluate(SEARCH_SNAPSHOT_EXPRESSION));
     const limit = options.limit ?? 20;
-    const listings = snapshots
-      .map((snapshot) => normalizeSearchCard(snapshot, this.now()))
-      .filter((listing): listing is Listing => listing !== null)
-      .filter((listing) => options.minPrice === undefined || (listing.price !== null && listing.price >= options.minPrice))
-      .filter((listing) => options.maxPrice === undefined || (listing.price !== null && listing.price <= options.maxPrice))
-      .filter((listing, index, all) => index === all.findIndex((candidate) => candidate.id === listing.id));
-
-    return listings.slice(0, limit);
+    const seen = new Set<string>();
+    const matches = new Map<string, Listing>();
+    let idle = 0;
+    for (let batch = 0; batch < 30 && idle < 2; batch++) {
+      if (batch) {
+        await this.browser.humanScroll();
+        await assertNoLoginPrompt(page);
+      }
+      const before = seen.size;
+      for (const card of assertSearchSnapshots(await page.evaluate(SEARCH_SNAPSHOT_EXPRESSION))) {
+        const item = normalizeSearchCard(card, this.now());
+        if (!item) continue;
+        seen.add(item.id);
+        if (options.minPrice !== undefined && (item.price === null || item.price < options.minPrice)) continue;
+        if (options.maxPrice !== undefined && (item.price === null || item.price > options.maxPrice)) continue;
+        if (!matches.has(item.id)) matches.set(item.id, item);
+      }
+      if (matches.size >= limit) break;
+      idle = seen.size === before ? idle + 1 : 0;
+    }
+    if (!seen.size) throw new Error('Marketplace search layout did not contain recognizable cards');
+    return [...matches.values()].slice(0, limit);
   }
 
   async getListing(id: string): Promise<Listing | null> {

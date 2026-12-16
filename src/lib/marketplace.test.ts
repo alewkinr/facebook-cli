@@ -339,7 +339,7 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
   try {
     await adapter.launch();
     const listings = await new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'ignored', minPrice: 100, maxPrice: 200, limit: 2 });
-    expect(scrollCount).toBe(3);
+    expect(scrollCount).toBe(2);
     expect(listings).toHaveLength(1);
     expect(listings[0]).toMatchObject({ id: '901', title: 'Desk', price: 125, location: 'Oakland, CA' });
   } finally {
@@ -540,3 +540,16 @@ test('unknown price stays null and explicit Free stays zero', async () => {
 });
 import { toMarkdownListings } from './utils';
 import type { Listing } from '../types';
+
+test('batch collection keeps disappearing matches and skips duplicates', async () => {
+  const page = new FakeMarketplacePage([]);
+  const batches = [[1,2],[2],[3]];
+  page.evaluate = async <T>() => batches.shift()!.map(id => ({
+    href: '/marketplace/item/'+id, text: '$'+id,
+  })) as T;
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const rows = await new MarketplaceManager().search({query:'x',minPrice:2,limit:2});
+    expect(rows.map(row => row.id)).toEqual(['2','3']);
+  } finally { restore(); }
+});

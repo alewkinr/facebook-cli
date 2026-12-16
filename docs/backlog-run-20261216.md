@@ -27,3 +27,7 @@ Missing prices serialize as null and render as Unknown. Any bound excludes them 
 ## price-filters-miss-matches
 
 Send whole-unit bounds rounded outward and retain exact inclusive checks if the site ignores them. Tested equal bounds against unfiltered cards.
+
+## fixed-scroll-count
+
+Collect by ID before each scroll. Stop after two stagnant batches or 30 total to bound infinite feeds. Tested disappearing and duplicate cards.
