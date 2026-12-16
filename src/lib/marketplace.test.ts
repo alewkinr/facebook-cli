@@ -29,7 +29,10 @@ class FakeMarketplacePage {
     private readonly searchSnapshots: SearchSnapshot[] = [],
     private readonly details: unknown = undefined,
     private readonly hasResults = true,
-    private readonly radiusControl: 'select' | 'button' = 'select',
+    private readonly radiusControl: 'select' | 'button' | 'none' = 'select',
+    private readonly explicitlyEmpty = false,
+    private readonly hasSuggestions = true,
+    private readonly hasRadiusOption = true,
   ) {}
 
   async navigate(url: string): Promise<void> {
@@ -49,14 +52,17 @@ class FakeMarketplacePage {
   async getCount(selector: string): Promise<number> {
     if (selector === 'h1' || selector.includes('[role="main"], div[role="dialog"]')) return this.details === undefined ? 0 : 1;
     if (selector.includes('/marketplace/item/') || selector === '[role="main"]') return this.hasResults ? 1 : 0;
-    if (selector.includes('[role="option"]') || selector.includes('ul li')) return 1;
+    if (selector.includes('[role="option"]') || selector.includes('ul li')) return this.hasSuggestions ? 1 : 0;
     if (selector.includes('select')) return this.radiusControl === 'select' ? 1 : 0;
     if (selector.includes('button[role="combobox"]')) return this.radiusControl === 'button' ? 1 : 0;
     return 0;
   }
 
+    if (expression.includes('no listings found')) return this.explicitlyEmpty as T;
   async evaluate<T>(expression: string): Promise<T> {
     this.evaluated.push(expression);
+    if (expression.includes('const wanted')) return this.hasRadiusOption as T;
+    if (expression.includes('const element = document.querySelector')) return this.hasSuggestions as T;
     if (expression.includes('imgAlt')) return this.searchSnapshots as T;
     if (expression.includes('?.value')) return this.locationValue as T;
     if (expression.includes('const main')) return this.details as T;
@@ -182,14 +188,59 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     }
   });
 
-  test('returns an empty array when the bounded results wait fails', async () => {
-    const page = new FakeMarketplacePage([], undefined, false);
+  test('returns an empty array only when the page reports an explicit empty state', async () => {
+    const page = new FakeMarketplacePage([], undefined, false, 'select', true);
     const restore = stubManagers(pageAsBrowserPage(page));
 
     try {
       await expect(new MarketplaceManager().search({ query: 'no such item' })).resolves.toEqual([]);
     } finally {
       restore();
+  test('propagates a results wait failure when no explicit empty state is present', async () => {
+    const page = new FakeMarketplacePage([], undefined, false);
+    const restore = stubManagers(pageAsBrowserPage(page));
+
+    try {
+      await expect(new MarketplaceManager().search({ query: 'unavailable' })).rejects.toThrow('no results');
+    } finally {
+      restore();
+    }
+  });
+
+  test('fails when a requested location suggestion cannot be selected', async () => {
+    const page = new FakeMarketplacePage([], undefined, true, 'select', false, false);
+    const restore = stubManagers(pageAsBrowserPage(page));
+
+    try {
+      await expect(new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA' }))
+        .rejects.toThrow('Failed to set Marketplace location filter');
+    } finally {
+      restore();
+    }
+  });
+
+  test('fails when a requested radius control or option is unavailable', async () => {
+    const missingControl = new FakeMarketplacePage([], undefined, true, 'none');
+    const restoreMissingControl = stubManagers(pageAsBrowserPage(missingControl));
+
+    try {
+      await expect(new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 25 }))
+        .rejects.toThrow('Failed to set Marketplace location filter');
+    } finally {
+      restoreMissingControl();
+    }
+
+    const missingOption = new FakeMarketplacePage([], undefined, true, 'button', false, true, false);
+    const restoreMissingOption = stubManagers(pageAsBrowserPage(missingOption));
+
+    try {
+      await expect(new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 25 }))
+        .rejects.toThrow('Failed to set Marketplace location filter');
+    } finally {
+      restoreMissingOption();
+    }
+  });
+
     }
   });
 
@@ -295,6 +346,39 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
     expect(listings[0]).toMatchObject({ id: '901', title: 'Desk', price: 125, location: 'Oakland, CA' });
   } finally {
     await adapter.close();
+test('recognizes an explicit empty-result page through the real agent-browser adapter', async () => {
+  const html = '<!doctype html><main role="main"><div>No listings found</div></main>';
+  const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const adapter = new AgentBrowserAdapter({ session: `empty-fixture-${Date.now()}` });
+  const fixturePage = new Proxy(adapter, {
+    get(target, property, receiver) {
+      if (property === 'navigate') return async () => target.navigate(fixtureUrl);
+      if (property === 'waitForSelector') {
+        return async (selector: string, timeoutMs?: number) => {
+          if (selector.includes('/marketplace/item/')) throw new Error('results selector timed out');
+          return target.waitForSelector(selector, timeoutMs);
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as unknown as BrowserPage;
+  const fixtureBrowser = {
+    getPage: () => fixturePage,
+    humanDelay: async () => undefined,
+    humanScroll: async () => undefined,
+  } as unknown as BrowserManager;
+  const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
+
+  try {
+    await adapter.launch();
+    await expect(new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'missing' }))
+      .resolves.toEqual([]);
+  } finally {
+    await adapter.close();
+  }
+}, 120000);
+
   }
 }, 120000);
 

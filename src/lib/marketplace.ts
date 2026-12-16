@@ -9,6 +9,12 @@ const LOCATION_DIALOG_SELECTOR = 'div[role="dialog"]';
 const LOCATION_INPUT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} input[role="combobox"]`;
 const RADIUS_SELECT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} select`;
 const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} button[role="combobox"]`;
+const EMPTY_RESULTS_EXPRESSION = `(() => {
+  const main = document.querySelector('[role="main"]');
+  if (!main) return false;
+  const text = (main.textContent || '').replace(/\\s+/g, ' ').trim();
+  return /(?:no listings found|no results found|we couldn't find any results|aucune annonce|aucun r[eé]sultat|nous n'avons trouv[eé] aucun r[eé]sultat)/i.test(text);
+})()`;
 
 type PageClock = () => Date;
 
@@ -233,7 +239,14 @@ export class MarketplaceManager {
     try {
       await page.waitForSelector(RESULTS_SELECTOR, 10000);
     } catch (error) {
-      logger.warn('No listings found or page took too long to load');
+      let explicitlyEmpty = false;
+      try {
+        explicitlyEmpty = await page.evaluate<boolean>(EMPTY_RESULTS_EXPRESSION);
+      } catch {
+        // Preserve the original wait/process failure as the actionable error.
+      }
+      if (!explicitlyEmpty) throw error;
+      logger.info('Marketplace reported no listings for this search');
       return [];
     }
 
@@ -312,19 +325,14 @@ export class MarketplaceManager {
         await this.browser.humanDelay(2000);
         hasSuggestions = await page.getCount(suggestionSelector) > 0;
       }
-      if (hasSuggestions) {
-        await page.evaluate<boolean>(clickFirstMatchExpression(suggestionSelector));
-      } else {
-        logger.warn('No suggestions found for location, proceeding anyway');
-      }
+      if (!hasSuggestions) throw new Error('Marketplace returned no location suggestions');
+
+      const suggestionClicked = await page.evaluate<boolean>(clickFirstMatchExpression(suggestionSelector));
+      if (!suggestionClicked) throw new Error('Marketplace location suggestion could not be selected');
 
       const locationValue = await page.evaluate<string>(`document.querySelector(${JSON.stringify(LOCATION_INPUT_SELECTOR)})?.value || ''`);
       if (!locationValue.toLowerCase().includes(location.toLowerCase())) {
-        await page.fill(LOCATION_INPUT_SELECTOR, location);
-        await this.browser.humanDelay(2000);
-        if (await page.getCount(suggestionSelector) > 0) {
-          await page.evaluate<boolean>(clickFirstMatchExpression(suggestionSelector));
-        }
+        throw new Error('Marketplace did not retain the selected location');
       }
 
       if (radius !== undefined) await this.setRadiusInDialog(page, radius);
@@ -336,6 +344,7 @@ export class MarketplaceManager {
     }
   }
 
+      throw new Error('Failed to set Marketplace location filter', { cause: error });
   private async setRadiusInDialog(page: BrowserPage, radius: number): Promise<void> {
     const requestedKilometers = radius * 1.609344;
     const radiusKm = ['10', '25', '50', '100', '250'].reduce((closest, candidate) => (
@@ -361,9 +370,12 @@ export class MarketplaceManager {
         option.click();
         return true;
       })()`);
-      if (!clicked) logger.warn(`No radius option found for ${radiusKm} km`);
+      if (!clicked) throw new Error(`No radius option found for ${radiusKm} km`);
+      return;
     }
   }
 }
 
+
+    throw new Error('Marketplace radius control not found');
 export const marketplaceManager = new MarketplaceManager();
