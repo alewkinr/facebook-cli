@@ -15,3 +15,7 @@ No callers outside transfer tests. Removed conversion and private JSON path, ret
 ## placeholder-lint-command
 
 Pinned Oxlint with warnings fatal. A disposable debugger statement failed lint and the cleaned tree passed.
+
+## offline-ci
+
+Frozen lockfile, pinned Bun and explicit live disable keep CI independent of accounts. Verified local E2E skips. Hosted runner untested.
