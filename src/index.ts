@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import metadata from "../package.json";
 import { createCLI } from '@bunli/core';
 import { searchCommand, listingCommand } from './commands/marketplace';
 import { loginCommand } from './commands/login';
@@ -8,7 +9,7 @@ async function main() {
   const cli = await createCLI({
     name: 'facebook-cli',
     description: 'CLI tool for Facebook Marketplace',
-    version: '1.0.0',
+    version: metadata.version,
   });
 
   cli.command(loginCommand);
