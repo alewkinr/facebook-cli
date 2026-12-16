@@ -31,3 +31,7 @@ Send whole-unit bounds rounded outward and retain exact inclusive checks if the 
 ## fixed-scroll-count
 
 Collect by ID before each scroll. Stop after two stagnant batches or 30 total to bound infinite feeds. Tested disappearing and duplicate cards.
+
+## ignored-category-filter
+
+Use visible category names and require selected state or matching route. Reject unsupported or unconfirmed choices. Tested three outcomes with doubles. Live labels unverified.

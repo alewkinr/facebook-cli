@@ -238,6 +238,28 @@ export class MarketplaceManager {
     await this.browser.humanDelay();
     await assertNoLoginPrompt(page);
 
+    if (options.category !== undefined) {
+      const label = options.category.trim().toLowerCase();
+      const selector = 'a[href*="/category/"], [role="radio"], [role="option"]';
+      const find = `Array.from(document.querySelectorAll(${JSON.stringify(selector)}))
+        .find(el => (el.getAttribute("aria-label") || el.textContent).trim().toLowerCase() === ${JSON.stringify(label)})`;
+      const clicked = label && await page.evaluate<boolean>(`(() => {
+        const choice = ${find};
+        if (!choice) return false;
+        choice.click();
+        return true;
+      })()`);
+      if (!clicked) throw new Error('Unsupported category. Use an exact visible Marketplace category label.');
+      await this.browser.humanDelay();
+      await assertNoLoginPrompt(page);
+      const selected = await page.evaluate<boolean>(`(() => {
+        const choice = ${find};
+        return !!choice && (choice.matches('[aria-current="page"],[aria-checked="true"],[aria-selected="true"]')
+          || (choice.pathname && choice.pathname === location.pathname));
+      })()`);
+      if (!selected) throw new Error('Cannot verify category. Retry without --category.');
+    }
+
     if (options.location) await this.setLocationFilter(page, options.location, options.radius);
 
     try {

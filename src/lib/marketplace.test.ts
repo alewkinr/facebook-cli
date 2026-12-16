@@ -553,3 +553,17 @@ test('batch collection keeps disappearing matches and skips duplicates', async (
     expect(rows.map(row => row.id)).toEqual(['2','3']);
   } finally { restore(); }
 });
+
+test('category must be available and verified before reading results', async () => {
+  const page = new FakeMarketplacePage([]);
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    for (const steps of [[false],[true,false],[true,true,[{href:'/marketplace/item/1',text:'Desk'}]]]) {
+      const success = steps.length === 3;
+      page.evaluate = async <T>() => steps.shift() as T;
+      const search = new MarketplaceManager().search({query:'desk', category:'Furniture',limit:1});
+      if (success) expect(await search).toHaveLength(1);
+      else await expect(search).rejects.toThrow(/category/);
+    }
+  } finally { restore(); }
+});
