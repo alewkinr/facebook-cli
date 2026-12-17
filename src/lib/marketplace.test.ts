@@ -468,7 +468,7 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     <a href="/marketplace/ Oakland, CA">Oakland, CA</a>
     <a href="/marketplace/profile/42">Alex Seller</a>
     <a href="/marketplace/item/556"><span>60 EUR</span><span>Sponsored chair</span></a>
-    <div>Solid oak table in excellent condition with a durable finish and hardware, paid 450 EUR new.</div>
+    <div><span>Alex Seller · Joined 2019 · Responds within an hour</span><span>Solid oak table in excellent condition with a durable finish and hardware, paid 450 € new.</span></div>
     <meta http-equiv="Content-Security-Policy" content="img-src data:">
     <img src="https://static.example.fbcdn.net/table.jpg">
     <div>300 EUR</div>
@@ -497,7 +497,7 @@ test('maps a local listing-details fixture through the real agent-browser adapte
       title: 'Oak Table',
       price: 300,
       currency: 'EUR',
-      description: 'Solid oak table in excellent condition with a durable finish and hardware, paid 450 EUR new.',
+      description: 'Solid oak table in excellent condition with a durable finish and hardware, paid 450 € new.',
       images: ['https://static.example.fbcdn.net/table.jpg'],
       seller: { id: '42', name: 'Alex Seller' },
     });
@@ -519,6 +519,11 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><div>Delivery 5 € extra</div><h1>Box</h1><span> Free </span></main>'`);
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({title:'Box',price:0});
+    // Long descriptions survive whole and line breaks are kept.
+    const long = 'Mid-century walnut dresser with six drawers and original brass pulls. '.repeat(12).trim();
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Dresser</h1><span>120 €</span><div><span>${long}<br>Pickup only,   no delivery.</span></div></main>'`);
+    expect((await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))?.description)
+      .toBe(long + '\nPickup only, no delivery.');
   } finally {
     await adapter.close();
   }

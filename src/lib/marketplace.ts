@@ -239,10 +239,17 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   scoped.querySelectorAll(relatedItem).forEach((element) => element.remove());
   const priceText = anchored?.trim() || (scoped.textContent || '').match(pricePattern)?.[0]
     || Array.from(main.querySelectorAll('span')).find(el => isFree(el.textContent || ''))?.textContent || '';
-  const description = Array.from(main.querySelectorAll('div')).find((element) => {
-    const text = (element.textContent || '').trim();
-    return text.length > 50 && text.length < 500 && !element.querySelector('h1') && !text.includes('€') && text.split(' ').length > 5;
-  })?.textContent?.trim();
+  // The description is the longest block of prose after the title, measured by an element's own
+  // text so that wrappers around seller or meta text never win over the element holding the words.
+  const ownText = (element) => Array.from(element.childNodes)
+    .map((node) => node.nodeType === Node.TEXT_NODE ? node.textContent : node.nodeName === 'BR' ? '\\n' : '')
+    .join('').split('\\n').map((line) => line.replace(/\\s+/g, ' ').trim()).join('\\n').trim();
+  const description = Array.from(main.querySelectorAll('*'))
+    .filter((element) => !element.closest('a, h1, [role=heading]')
+      && (!heading || heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING))
+    .map(ownText)
+    .filter((text) => text.length >= 50 && text.split(/\\s+/).length > 5)
+    .sort((a, b) => b.length - a.length)[0];
   const locationLink = Array.from(main.querySelectorAll('a[href*="/marketplace/"]')).map((element) => (element.textContent || '').trim()).find((text) => /[\\p{L}\\s'’-]+,\\s*[A-Z]{2,3}/u.test(text));
   const seller = Array.from(main.querySelectorAll('a[href*="/marketplace/profile/"]')).map((element) => ({
     id: (element.getAttribute('href') || '').match(/\\/marketplace\\/profile\\/(\\d+)/)?.[1] || '',
