@@ -32,7 +32,7 @@ facebook-cli search --query <query> [options]
 
 facebook-cli saved list|show <name>|add <name> [filters]|remove <name>
 
-facebook-cli listing --id <id>[,<id>...]
+facebook-cli listing --id <id|item URL>[,<id>...]
   --format          Output format: json | markdown
   --track-prices    Record prices and report changes
 ```

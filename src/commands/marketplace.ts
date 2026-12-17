@@ -77,26 +77,43 @@ export async function runSearchCommand(
   }
 }
 
+const ITEM_URL = /^(?:https?:\/\/)?(?:[\w-]+\.)*facebook\.com\/marketplace\/item\/(\d+)(?:[/?#].*)?$/i;
+
+/**
+ * Comma-separated listing IDs or Marketplace item URLs, as unique IDs in input order.
+ * Throws USAGE for anything else, before any browser work starts.
+ */
+export function parseListingIds(raw: string): string[] {
+  const ids = raw.split(',').map(part => part.trim()).filter(Boolean).map(part => {
+    if (/^\d+$/.test(part)) return part;
+    const id = part.match(ITEM_URL)?.[1];
+    if (!id) throw new Failure('USAGE', undefined, `Not a listing ID or Marketplace item URL: ${part}`);
+    return id;
+  });
+  if (!ids.length) throw new Failure('USAGE', undefined, 'No listing ID given');
+  return [...new Set(ids)];
+}
+
 export async function runListingCommand(
   flags: ListingCommandFlags,
   marketplace: MarketplaceCommands = marketplaceManager,
   browser: BrowserCommands = browserManager,
 ): Promise<void> {
   try {
+    const ids = parseListingIds(flags.id);
     browser.setHeadless(!flags.headed);
     const state = new LocalState();
     const fetchListing = async (id:string) => {
       const row = await marketplace.getListing(id);
       return row && flags['track-prices'] ? state.observe(row) : row;
     };
-    const ids = flags.id.split(',').map(id => id.trim());
     if (ids.length > 1) {
       const results: ListingResult[] = [];
       let blocked = false;
       for (const id of ids) {
         try {
           if (blocked) throw new Failure('AUTH', undefined, 'Facebook verification required');
-          const listing = /^\d+$/.test(id) && await fetchListing(id);
+          const listing = await fetchListing(id);
           if (!listing) throw new Failure('MISSING', undefined, 'Listing not found');
           results.push({id,listing});
         } catch (cause) {
@@ -111,7 +128,7 @@ export async function runListingCommand(
         : JSON.stringify({results},null,2));
       return;
     }
-    const listing = await fetchListing(flags.id);
+    const listing = await fetchListing(ids[0]!);
 
     if (!listing) throw new Failure('MISSING', undefined, 'Listing not found');
 
@@ -157,7 +174,7 @@ export const listingCommand = defineCommand({
   description: 'Get detailed information about a specific listing',
   options: {
     id: option(z.string().min(1), {
-      description: 'Listing ID or comma-separated IDs',
+      description: 'Listing ID or Marketplace item URL; comma-separate several',
     }),
     format: option(z.enum(['json', 'markdown']).default('json'), {
       description: 'Output format',

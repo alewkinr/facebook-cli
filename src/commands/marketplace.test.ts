@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { Listing } from '../types';
 import {
+  parseListingIds,
   runListingCommand,
   runSearchCommand,
   type ListingCommandFlags,
@@ -169,6 +170,24 @@ describe('Marketplace command handlers', () => {
     expect(dependencies.state.closed).toBe(1);
     expect(process.exitCode).toBe(1);
   });
+});
+
+test('listing IDs accept item URLs, drop empties and duplicates, and reject the rest',()=>{
+  expect(parseListingIds(' 12 ,,https://www.facebook.com/marketplace/item/34/?ref=x, 12,')).toEqual(['12','34']);
+  expect(parseListingIds('facebook.com/marketplace/item/56')).toEqual(['56']);
+  for (const raw of ['abc', '12,abc', ',', 'https://example.com/marketplace/item/7', '../../settings']) {
+    expect(() => parseListingIds(raw)).toThrow(expect.objectContaining({code:'USAGE'}));
+  }
+});
+
+test('malformed listing IDs fail before any listing is fetched',async()=>{
+  const deps = commandDependencies();
+  let fetched = 0;
+  await runListingCommand({...listingFlags,id:'1,nope'},{
+    ...deps.marketplace,getListing:async id=>{ fetched++; return {...listing,id}; },
+  },deps.browser);
+  expect(fetched).toBe(0);
+  expect(process.exitCode).toBe(1);
 });
 
 test('command batch keeps input order across partial failure and closes once',async()=>{

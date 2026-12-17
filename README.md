@@ -97,7 +97,11 @@ Behavior worth knowing:
 ```bash
 facebook-cli listing --id 1234567890 --format markdown
 facebook-cli listing --id 123,456,789
+facebook-cli listing --id https://www.facebook.com/marketplace/item/123/
 ```
+
+`--id` takes listing IDs or Marketplace item URLs, comma-separated. Duplicates and empty
+entries are dropped; anything else fails with `USAGE` before Chrome starts.
 
 A single ID prints the listing object. Comma-separated IDs share one browser session
 and print `{"results": [...]}` in input order, where each entry has `id` and either

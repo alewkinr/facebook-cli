@@ -14,6 +14,7 @@
 - Local tracking files stay bounded. `--track-prices` stores a price only when it changes and keeps the latest 100 changes per listing, so `priceChange.since` is when the previous price was first seen. `--new-only` remembers the latest 2,000 IDs returned per search. Markdown omits unchanged prices.
 - A damaged `seen.json` or `prices.json` is moved aside as `*.corrupt` with a warning instead of failing every search. A damaged `searches.json` fails with the new `STATE` code naming the file, rather than `INTERNAL`.
 - `--new-only` searches running in parallel no longer erase each other's seen IDs: a search re-reads `seen.json` when it commits and replaces only its own entry.
+- `listing --id` accepts Marketplace item URLs, ignores duplicate and empty entries, and rejects malformed IDs with `USAGE` before Chrome starts, for one ID and for several. A malformed ID in a batch now fails the whole command instead of producing a per-ID error entry.
 - Markdown output formats prices with currency symbols (`€300`, `CA$80`), titles missing listings "Untitled listing", heads `listing` output "Facebook Marketplace Listing" with the full description, and renders batch `listing` results as one numbered document with errors inline.
 - English Facebook is the supported UI language. Card titles split on " in " as well as " dans ", at the last occurrence, and `--radius` picks the nearest option whether Marketplace labels it in miles or kilometers.
 
