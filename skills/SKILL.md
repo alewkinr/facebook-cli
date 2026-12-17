@@ -34,7 +34,7 @@ Only `login`, `search` and `listing` are supported. Messenger `list`, `read`, an
 ## Search Marketplace
 
 ```bash
-LOG_LEVEL=error bun run src/index.ts search \
+bun run src/index.ts search \
   --query "laptop" \
   --location "San Francisco, CA" \
   --radius 25 \
@@ -80,7 +80,7 @@ The current selectors parse French Marketplace text and euro prices. A search re
 Use an ID returned by search:
 
 ```bash
-LOG_LEVEL=error bun run src/index.ts listing \
+bun run src/index.ts listing \
   --id 883624684520276 \
   --format json
 ```
@@ -97,10 +97,10 @@ Prefer JSON for downstream processing. The Markdown formatter is human-readable 
 
 ## Use output safely
 
-The logger writes informational messages during normal execution. Set `LOG_LEVEL=error` when a consumer expects clean JSON, then validate before acting:
+Successful JSON goes to stdout and failures go to stderr, so stdout can be piped directly. Validate before acting:
 
 ```bash
-LOG_LEVEL=error bun run src/index.ts search \
+bun run src/index.ts search \
   --query "desk" \
   --limit 5 \
   --format json | jq -e '.listings | type == "array"'

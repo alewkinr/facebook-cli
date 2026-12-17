@@ -283,7 +283,6 @@ src/
     watch.ts              # Polling loop for --watch
     errors.ts             # Failure codes, classification and reporting
     interrupt.ts          # SIGINT/SIGTERM cancellation
-    logger.ts             # Leveled stderr logger (currently unused)
     utils.ts              # Delays and Markdown rendering
   types/
     index.ts              # Listing and search option types
