@@ -1,7 +1,7 @@
 const guidance = {
   AUTH: ['Facebook sign-in or verification required', 'Run facebook-cli login and quit dedicated Chrome after signing in.'],
   PROFILE: ['Dedicated Chrome profile unavailable', 'Quit dedicated Chrome and check profile permissions.'],
-  BROWSER: ['Chrome connection failed', 'Check Google Chrome installation and retry.'],
+  BROWSER: ['Chrome connection failed', 'Check the Google Chrome installation (or FACEBOOK_CLI_CHROME) and retry.'],
   NAVIGATION: ['Page navigation failed', 'Check connectivity and retry.'],
   SCRAPE: ['Marketplace layout unavailable', 'Check Marketplace access and update the CLI.'],
   LOCATION: ['Marketplace location or radius could not be set', 'Check the --location spelling, retry with --headed, or omit --location.'],

@@ -17,8 +17,10 @@ This is unofficial browser automation, not a Facebook API client. See the
 ## Installation
 
 Requires Bun 1.3 or newer and regular Google Chrome in its standard location on macOS
-or Linux. Node.js is not required: the pinned `agent-browser` launcher runs through the
-active Bun runtime. Windows is not supported.
+or Linux. To use another Chromium-based browser (Chromium, Chrome Beta, Brave) or a custom
+install, set `FACEBOOK_CLI_CHROME` to its executable, or on macOS to its `.app` bundle.
+Node.js is not required: the pinned `agent-browser` launcher runs through the active Bun
+runtime. Windows is not supported.
 
 ```bash
 git clone https://github.com/alewkinr/facebook-cli.git

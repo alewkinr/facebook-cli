@@ -18,6 +18,7 @@
 - `--new-only` (and therefore `--watch`) no longer returns nothing when the first `--limit` results are all seen: seen listings don't count toward the limit, and the search scrolls up to five times the limit in matching cards to find new ones.
 - `USAGE` errors include a `detail` naming the invalid option or value, in JSON and text output. With `--format json`, diagnostics written while a command runs (such as the damaged-cache warning) are no longer turned into a spurious `USAGE` error.
 - `search` and `listing` no longer load the Facebook home page before every run and every `--watch` poll. They confirm the session on the Marketplace page they load anyway. `login` and `doctor` still check the home page.
+- `FACEBOOK_CLI_CHROME` selects another Chromium-based browser or a custom Chrome install instead of stock Google Chrome.
 - Markdown output formats prices with currency symbols (`€300`, `CA$80`), titles missing listings "Untitled listing", heads `listing` output "Facebook Marketplace Listing" with the full description, and renders batch `listing` results as one numbered document with errors inline.
 - English Facebook is the supported UI language. Card titles split on " in " as well as " dans ", at the last occurrence, and `--radius` picks the nearest option whether Marketplace labels it in miles or kilometers.
 

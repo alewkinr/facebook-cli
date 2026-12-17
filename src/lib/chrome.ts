@@ -1,10 +1,23 @@
 import { Failure } from './errors';
-import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { ensureSessionDir } from '../config';
 
-export function installedChrome(): string {
+/** FACEBOOK_CLI_CHROME: a Chromium-based browser to use instead of stock Google Chrome. */
+function configuredChrome(value: string): string {
+  // On macOS, accept the .app bundle as well as the binary inside it.
+  const path = process.platform === 'darwin' && value.endsWith('.app')
+    ? join(value, 'Contents/MacOS', basename(value, '.app')) : value;
+  const usable = isAbsolute(path) && statSync(path, { throwIfNoEntry: false })?.isFile();
+  try {
+    if (usable) { accessSync(path, constants.X_OK); return path; }
+  } catch { /* reported below */ }
+  throw new Failure('BROWSER', undefined, 'FACEBOOK_CLI_CHROME must be the absolute path of an executable Chromium-based browser.');
+}
+
+export function installedChrome(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.FACEBOOK_CLI_CHROME) return configuredChrome(env.FACEBOOK_CLI_CHROME);
   const candidates = process.platform === 'darwin'
     ? ['/Applications', join(homedir(), 'Applications')].map(dir =>
         join(dir, 'Google Chrome.app/Contents/MacOS/Google Chrome'))
@@ -14,7 +27,7 @@ export function installedChrome(): string {
     accessSync(path, constants.X_OK);
     return path;
   }
-  throw new Failure('BROWSER', undefined, 'Install regular Google Chrome in its standard location and retry.');
+  throw new Failure('BROWSER', undefined, 'Install regular Google Chrome in its standard location, or set FACEBOOK_CLI_CHROME, and retry.');
 }
 
 function profilePaths(home: string, executable: string, allowLocked: boolean) {
