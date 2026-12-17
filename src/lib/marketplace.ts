@@ -219,6 +219,25 @@ function clickFirstMatchExpression(selector: string): string {
   })()`;
 }
 
+/**
+ * Expands a description collapsed behind "See more". Guarded so it cannot press a link or a
+ * control outside the description: only a non-link [role=button] whose whole text is
+ * "See more", after the title and before the first related-item link. Unverified live.
+ */
+const EXPAND_DESCRIPTION_EXPRESSION = `(() => {
+  const main = document.querySelector('[role="main"]') || document.body;
+  const heading = main.querySelector('h1, [role="heading"][aria-level="1"]');
+  if (!heading) return false;
+  const after = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const related = Array.from(main.querySelectorAll('a[href*="/marketplace/item/"]')).find(link => after(heading, link));
+  const control = Array.from(main.querySelectorAll('[role="button"]')).find(element =>
+    !element.closest('a') && /^see more$/i.test((element.textContent || '').trim())
+    && after(heading, element) && (!related || after(element, related)));
+  if (!control) return false;
+  control.click();
+  return true;
+})()`;
+
 const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(${JSON.stringify(SEARCH_CARD_SELECTOR)})).map((link) => ({
   href: link.getAttribute('href') || '',
   text: link.textContent || '',
@@ -401,6 +420,12 @@ export class MarketplaceManager {
 
     if (!contentFound) {
       throw new Failure('SCRAPE');
+    }
+
+    if (await page.evaluate<boolean>(EXPAND_DESCRIPTION_EXPRESSION)) {
+      await this.browser.humanDelay(1000);
+      // The control must expand text in place; a page change would mean it was the wrong one.
+      if (await page.getUrl() !== currentUrl) throw new Failure('SCRAPE', undefined, 'See more left the listing page');
     }
 
     const snapshot = assertDetailsSnapshot(await page.evaluate<ListingDetailsSnapshot>(DETAILS_SNAPSHOT_EXPRESSION));

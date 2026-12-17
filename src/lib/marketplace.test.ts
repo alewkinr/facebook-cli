@@ -523,6 +523,15 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><div>Delivery 5 € extra</div><h1>Box</h1><span> Free </span></main>'`);
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({title:'Box',price:0});
+    // A collapsed description is expanded; "See more" outside it (a link, or among related items) is never pressed.
+    const tail = 'and the rest of a long description revealed only after expanding it.';
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Sofa</h1><span>90 €</span>`
+      + `<div><span id="d">Comfortable three seat sofa in grey fabric, barely used, from a smoke free home </span>`
+      + `<div role="button" onclick="document.getElementById(\\'d\\').textContent += \\'${tail}\\'; this.remove()">See more</div></div>`
+      + `<a href="/marketplace/item/5"><div role="button" onclick="document.title = \\'wrong\\'">See more</div></a>`
+      + `<div role="button" onclick="document.title = \\'wrong\\'">See more</div></main>'`);
+    expect((await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))?.description).toContain(tail);
+    expect(await adapter.evaluate<string>('document.title')).not.toBe('wrong');
     // Long descriptions survive whole and line breaks are kept.
     const long = 'Mid-century walnut dresser with six drawers and original brass pulls. '.repeat(12).trim();
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Dresser</h1><span>120 €</span><div><span>${long}<br>Pickup only,   no delivery.</span></div></main>'`);
