@@ -271,6 +271,9 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   };
 })()`;
 
+/** With exclude, how many times the limit of matching cards to scan before giving up. */
+export const SCAN_BUDGET = 5;
+
 export class MarketplaceManager {
   constructor(
     private readonly browser: BrowserManager = browserManager,
@@ -340,8 +343,10 @@ export class MarketplaceManager {
     }
 
     const limit = options.limit ?? 20;
+    const exclude = options.exclude ?? new Set<string>();
     const seen = new Set<string>();
     const matches = new Map<string, Listing>();
+    let fresh = 0;
     let idle = 0;
     for (let batch = 0; batch < 30 && idle < 2; batch++) {
       if (batch) {
@@ -355,15 +360,18 @@ export class MarketplaceManager {
         seen.add(item.id);
         if (options.minPrice !== undefined && (item.price === null || item.price < options.minPrice)) continue;
         if (options.maxPrice !== undefined && (item.price === null || item.price > options.maxPrice)) continue;
-        if (!matches.has(item.id)) matches.set(item.id, item);
+        if (matches.has(item.id)) continue;
+        matches.set(item.id, item);
+        if (!exclude.has(item.id)) fresh++;
       }
-      if (matches.size >= limit) break;
+      if (fresh >= limit || matches.size >= limit * SCAN_BUDGET) break;
       idle = seen.size === before ? idle + 1 : 0;
     }
     if (!seen.size) throw new Failure('SCRAPE', undefined, 'Marketplace search layout did not contain recognizable cards');
     const rows = [...matches.values()];
     if (options.sort === 'cheapest') rows.sort((a,b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-    return rows.slice(0, limit);
+    const unseen = rows.filter(row => !exclude.has(row.id)).slice(0, limit);
+    return exclude.size ? [...unseen, ...rows.filter(row => exclude.has(row.id))] : unseen;
   }
 
   async getListing(id: string): Promise<Listing | null> {

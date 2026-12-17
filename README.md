@@ -133,8 +133,9 @@ facebook-cli search --run desks --new-only --reset-seen
 are remembered after output succeeds, so a failed run can be retried. The latest 2,000 IDs
 returned are kept per search; a listing forgotten that way is reported as new again. A search is
 identified by its filters, including sort but excluding limit and saved name.
-`--reset-seen` replaces that history with the current batch. The limit applies before
-unseen filtering.
+`--reset-seen` replaces that history with the current batch. With `--new-only`, seen
+listings don't count toward `--limit`: the search scrolls past them until it has `--limit`
+new ones, giving up after five times the limit in matching cards.
 
 ### Watch
 

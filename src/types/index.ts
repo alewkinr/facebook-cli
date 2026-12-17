@@ -27,6 +27,11 @@ export interface SearchOptions {
   category?: string;
   sort?: 'newest' | 'cheapest';
   limit?: number;
+  /**
+   * IDs already reported. They don't count toward `limit` and are returned after it, so
+   * callers can refresh them. Scanning stops after SCAN_BUDGET × limit matching cards.
+   */
+  exclude?: ReadonlySet<string>;
 }
 
 export type OutputFormat = 'json' | 'markdown';

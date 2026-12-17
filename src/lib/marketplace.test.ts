@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { AgentBrowserAdapter } from './agent-browser';
-import { marketplaceManager, MarketplaceManager } from './marketplace';
+import { marketplaceManager, MarketplaceManager, SCAN_BUDGET } from './marketplace';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
 import { authManager, type AuthManager } from './auth';
 import { config } from '../config';
@@ -624,6 +624,24 @@ test('batch collection keeps disappearing matches and skips duplicates', async (
     const rows = await new MarketplaceManager().search({query:'x',minPrice:2,limit:2});
     expect(rows.map(row => row.id)).toEqual(['2','3']);
   } finally { restore(); }
+});
+
+test('excluded IDs do not count toward the limit and scanning stops at the budget', async () => {
+  const cards = (ids:number[]) => ids.map(id => ({ href: '/marketplace/item/'+id, text: '$'+id }));
+  const run = async (batches:number[][], exclude:Set<string>, limit:number) => {
+    const page = new FakeMarketplacePage([]);
+    let scrolls = 0;
+    page.evaluate = async <T>() => cards(batches[Math.min(scrolls++, batches.length - 1)]!) as T;
+    const restore = stubManagers(pageAsBrowserPage(page));
+    try { return { rows: await new MarketplaceManager().search({query:'x',limit,exclude}), scrolls }; }
+    finally { restore(); }
+  };
+  const found = await run([[1,2],[3],[4]], new Set(['1','2']), 1);
+  expect(found.rows.map(row => row.id)).toEqual(['3','1','2']);
+  const allSeen = Array.from({length:SCAN_BUDGET * 2 + 4},(_,i)=>[i]);
+  const budget = await run(allSeen, new Set(allSeen.flat().map(String)), 2);
+  expect(budget.rows).toHaveLength(SCAN_BUDGET * 2);
+  expect(budget.scrolls).toBe(SCAN_BUDGET * 2);
 });
 
 test('category must be available and verified before reading results', async () => {

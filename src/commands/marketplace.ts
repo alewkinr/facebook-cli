@@ -56,6 +56,7 @@ export async function runSearchCommand(
       category: filters.category,
       sort: filters.sort,
       limit: filters.limit,
+      exclude: flags['new-only'] && !flags['reset-seen'] ? state.seenIds(filters) : undefined,
     });
 
     await browser.close();

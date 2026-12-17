@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import type { Listing } from '../types';
+import type { Listing, SearchOptions } from '../types';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LocalState } from '../lib/state';
 import {
   parseListingIds,
   runListingCommand,
@@ -200,4 +204,28 @@ test('command batch keeps input order across partial failure and closes once',as
   expect(results[1].error.code).toBe('MISSING');
   expect(deps.state.closed).toBe(1);
   expect(process.exitCode).toBe(1);
+});
+
+test('--new-only excludes seen IDs from the limit and still refreshes them',async()=>{
+  const root = mkdtempSync(join(tmpdir(),'fb-new-only-'));
+  try {
+    const state = new LocalState(root);
+    const deps = commandDependencies();
+    const calls: SearchOptions[] = [];
+    const marketplace = {...deps.marketplace, search: async (options: SearchOptions) => {
+      calls.push(options);
+      return calls.length === 1
+        ? [{...listing,id:'1'}]
+        : [{...listing,id:'2'},{...listing,id:'1'}];
+    }};
+    const flags = {...searchFlags,'new-only':true};
+    await runSearchCommand(flags,marketplace,deps.browser,state);
+    await runSearchCommand(flags,marketplace,deps.browser,state);
+    expect(calls[0]!.exclude?.size).toBe(0);
+    expect([...calls[1]!.exclude!]).toEqual(['1']);
+    expect(JSON.parse(output[1]!).listings.map((row: Listing) => row.id)).toEqual(['2']);
+    expect([...state.seenIds({query:'desk',limit:20})]).toEqual(['2','1']);
+    await runSearchCommand({...flags,'reset-seen':true},marketplace,deps.browser,state);
+    expect(calls[2]!.exclude).toBeUndefined();
+  } finally { rmSync(root,{recursive:true,force:true}); }
 });

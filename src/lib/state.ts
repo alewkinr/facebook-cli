@@ -79,11 +79,20 @@ export class LocalState {
     }};
   }
 
+  private seenKey(options: Filters) {
+    // Zod normalizes property order. Changing the page size keeps the same identity.
+    return JSON.stringify({...filters.parse(options),limit:undefined});
+  }
+
+  /** IDs already returned for these filters. */
+  seenIds(options: Filters): Set<string> {
+    return new Set(this.read('seen',z.record(z.string(),z.array(z.string())))[this.seenKey(options)]);
+  }
+
   unseen(options: Filters, rows: Listing[], reset = false) {
     const schema = z.record(z.string(),z.array(z.string()));
     const data = this.read('seen',schema);
-    // Zod normalizes property order. Changing the page size keeps the same identity.
-    const key = JSON.stringify({...filters.parse(options),limit:undefined});
+    const key = this.seenKey(options);
     const ids = new Set(reset ? [] : data[key]);
     const returned = new Set<string>();
     const listings = rows.filter(row => {
