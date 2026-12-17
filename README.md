@@ -186,7 +186,7 @@ JSON goes to stdout. Pass `--format json` explicitly in automation.
       "currency": "USD",
       "location": "San Francisco, CA",
       "images": [],
-      "seller": { "id": "", "name": "Unknown" },
+      "seller": null,
       "url": "https://facebook.com/marketplace/item/123456",
       "scrapedAt": "2026-12-17T10:00:00.000Z"
     }
@@ -198,8 +198,8 @@ Know the current limits of the data:
 
 - Search results carry at most one thumbnail and no seller. Fetch `listing` for full photos and the seller.
 - `scrapedAt` is when the CLI read the listing. When it was posted is not scraped yet.
-- Missing values appear as `null` (`title`, `price`) or as placeholder strings such as
-  `Unknown Location` and `Unknown Seller`.
+- Missing values are `null`: `title`, `price`, `currency`, `location`, `seller` (always `null`
+  on search results) and `seller.id`. Markdown shows them as Unknown.
 - `currency` is an ISO code read from the price symbol or code (`£`, `CA$`, `zł`, `CHF`, …) and
   `null` when the price shows none. A bare `$` is reported as USD, even for other dollar currencies.
 

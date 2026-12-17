@@ -5,6 +5,7 @@
 - Listings no longer carry `postedAt`, which always held the scrape time rather than the posting time. Read `scrapedAt` (an ISO string) for when the CLI saw the listing. Markdown output drops its "Posted" line.
 - `currency` is now `null` when the price shows no recognisable symbol or code, instead of defaulting to EUR. Prices in pounds, francs, złoty and other currencies now parse with their ISO code. A bare `$` is still reported as USD. Price history for listings whose detected currency changes starts a new series.
 - Markdown shows free listings as `Free` and omits the code when the currency is unknown.
+- Missing values are `null` instead of placeholder strings: `title` (was `Unknown Item` on listings), `location` (was `Unknown Location`) and `seller` (was `Unknown Seller` / `Unknown`). Search results have `seller: null`, since cards never show one, and a seller without a profile ID has `id: null` instead of `""`. Markdown still prints Unknown.
 
 ## Changes
 

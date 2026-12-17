@@ -101,8 +101,8 @@ function parseTitleAndLocation(
   text: string,
   imgAlt: string | null,
   ariaLabel: string | null,
-): { title: string | null; location: string } {
-  let location = 'Unknown Location';
+): { title: string | null; location: string | null } {
+  let location: string | null = null;
   for (const candidate of [imgAlt, ariaLabel]) {
     if (!candidate) continue;
     // "Desk in Oakland, CA" / "Bureau dans Oakland, CA". Split at the last connector so titles
@@ -147,7 +147,7 @@ function normalizeSearchCard(snapshot: SearchCardSnapshot, now: Date): Listing |
     location,
     // Only Facebook's CDN serves listing photos; anything else is a placeholder or tracking pixel.
     images: snapshot.imgSrc?.includes('fbcdn.net') ? [snapshot.imgSrc] : [],
-    seller: { id: '', name: 'Unknown' },
+    seller: null,
     url: `https://facebook.com${href.split('?')[0]}`,
     scrapedAt: now.toISOString(),
   };
@@ -155,6 +155,7 @@ function normalizeSearchCard(snapshot: SearchCardSnapshot, now: Date): Listing |
 
 function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string, now: Date): Listing {
   const sellerValue = isRecord(value.seller) ? value.seller : {};
+  const sellerName = stringOrEmpty(sellerValue.name);
   const rawImages = Array.isArray(value.images) ? value.images : [];
   const images = rawImages
     .filter((image): image is string => typeof image === 'string' && image.trim().length > 0)
@@ -166,16 +167,13 @@ function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string
 
   return {
     id,
-    title: stringOrEmpty(value.title) || 'Unknown Item',
+    title: stringOrEmpty(value.title) || null,
     price: parsedPrice.amount !== null && Number.isFinite(parsedPrice.amount) && parsedPrice.amount >= 0 ? parsedPrice.amount : null,
     currency: parsedPrice.currency ?? (stringOrEmpty(value.currency) || null),
-    location: stringOrEmpty(value.location) || 'Unknown Location',
+    location: stringOrEmpty(value.location) || null,
     description: stringOrEmpty(value.description) || undefined,
     images,
-    seller: {
-      id: stringOrEmpty(sellerValue.id),
-      name: stringOrEmpty(sellerValue.name) || 'Unknown Seller',
-    },
+    seller: sellerName ? { id: stringOrEmpty(sellerValue.id) || null, name: sellerName } : null,
     url,
     scrapedAt: now.toISOString(),
   };
@@ -253,7 +251,7 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   const relatedItem = 'a[href*="/marketplace/item/"]';
   const main = document.querySelector('[role="main"]') || document.body;
   const heading = main.querySelector('h1, [role=heading][aria-level="1"]');
-  const title = heading?.textContent?.trim() || 'Unknown Item';
+  const title = heading?.textContent?.trim() || null;
   // Prefer the first element after the title whose whole text is a price. Related and sponsored
   // cards link to other items, so their prices never count. Fall back to main text without them.
   const leaves = heading ? Array.from(main.querySelectorAll('*')).filter((element) => !element.children.length
@@ -277,13 +275,13 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
     .sort((a, b) => b.length - a.length)[0];
   const locationLink = Array.from(main.querySelectorAll('a[href*="/marketplace/"]')).map((element) => (element.textContent || '').trim()).find((text) => /[\\p{L}\\s'’-]+,\\s*[A-Z]{2,3}/u.test(text));
   const seller = Array.from(main.querySelectorAll('a[href*="/marketplace/profile/"]')).map((element) => ({
-    id: (element.getAttribute('href') || '').match(/\\/marketplace\\/profile\\/(\\d+)/)?.[1] || '',
+    id: (element.getAttribute('href') || '').match(/\\/marketplace\\/profile\\/(\\d+)/)?.[1] || null,
     name: (element.textContent || '').trim(),
-  })).find((candidate) => candidate.name && !/Informations vendeur|Seller (?:information|details)/i.test(candidate.name)) || { id: '', name: 'Unknown Seller' };
+  })).find((candidate) => candidate.name && !/Informations vendeur|Seller (?:information|details)/i.test(candidate.name)) || null;
   return {
     title,
     price: priceText,
-    location: locationLink || 'Unknown Location',
+    location: locationLink || null,
     description,
     images: Array.from(main.querySelectorAll('img')).map((image) => image.getAttribute('src') || '').filter((src) => src.includes('fbcdn.net')).slice(0, 5),
     seller,

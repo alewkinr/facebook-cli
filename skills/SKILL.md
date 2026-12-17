@@ -65,7 +65,7 @@ Search JSON has this top-level shape:
       "currency": "EUR",
       "location": "Paris, IDF",
       "images": [],
-      "seller": { "id": "", "name": "Unknown" },
+      "seller": null,
       "url": "https://facebook.com/marketplace/item/123456",
       "scrapedAt": "2026-08-03T12:00:00.000Z"
     }
@@ -73,7 +73,7 @@ Search JSON has this top-level shape:
 }
 ```
 
-The scraper expects an English (or French) Facebook UI. A search result may have `title: null`, price `0`, unknown seller/location fields, or no images when Facebook omits data. Fetch the listing detail before treating those fields as final.
+The scraper expects an English (or French) Facebook UI. Missing values are `null` (`title`, `price`, `currency`, `location`, `seller`); search results always have `seller: null` and at most one image. Fetch the listing detail before treating those fields as final.
 
 ## Get listing details
 
@@ -91,7 +91,7 @@ Options:
 - `--format`: `json` or `markdown`; defaults to `json`.
 - `--headed`: show Chrome.
 
-Unlike search, JSON listing output is the listing object itself rather than `{ "listings": [...] }`. Detail extraction is heuristic and may return `Unknown Item`, `Unknown Seller`, `Unknown Location`, price `0`, or a truncated/omitted description.
+Unlike search, JSON listing output is the listing object itself rather than `{ "listings": [...] }`. Detail extraction is heuristic: any of `title`, `price`, `location` and `seller` may be `null`, and the description may be omitted.
 
 Prefer JSON for downstream processing. The Markdown formatter is human-readable but currently prefixes prices with `$` even when the emitted currency is `EUR`.
 

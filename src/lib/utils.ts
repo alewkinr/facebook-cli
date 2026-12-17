@@ -42,7 +42,7 @@ function renderListing(listing: Listing, index: number, fullDescription: boolean
     markdown += `- **Price ${dropped ? 'drop' : 'change'}:** ${sign}${formatAmount(Math.abs(delta), listing.currency)}`
       + ` (from ${formatAmount(previous, listing.currency)} on ${since.slice(0, 10)})\n`;
   }
-  markdown += `- **Location:** ${listing.location}\n`;
+  markdown += `- **Location:** ${listing.location ?? 'Unknown'}\n`;
   markdown += `- **Seller:** ${listing.seller?.name || 'Unknown'}\n`;
   markdown += `- **URL:** ${listing.url}\n`;
   if (listing.description) {

@@ -695,3 +695,31 @@ test('category links preserve the query, price bounds and order and reject lost 
     await expect(search()).rejects.toThrow(/category/);
   } finally { restore(); }
 });
+
+test('missing fields are null in JSON and Unknown only in Markdown', async () => {
+  const page = new FakeMarketplacePage(
+    [{ href: '/marketplace/item/5', text: '$10' }],
+    { title: '', price: '', location: '', seller: { id: '', name: '' } },
+  );
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const manager = new MarketplaceManager();
+    const [card] = await manager.search({ query: 'lamp', limit: 1 });
+    expect(card).toMatchObject({ title: null, location: null, seller: null });
+    const detail = await manager.getListing('5');
+    expect(detail).toMatchObject({ title: null, price: null, location: null, seller: null });
+    const markdown = toMarkdownListings([detail!]);
+    expect(markdown).toContain('Untitled listing');
+    expect(markdown).toContain('**Location:** Unknown');
+    expect(markdown).toContain('**Seller:** Unknown');
+    expect(JSON.stringify(detail)).not.toContain('Unknown');
+  } finally { restore(); }
+});
+
+test('a seller without a profile ID keeps its name with a null id', async () => {
+  const page = new FakeMarketplacePage([], { title: 'Chair', seller: { id: '', name: 'Sam' } });
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    expect((await new MarketplaceManager().getListing('6'))?.seller).toEqual({ id: null, name: 'Sam' });
+  } finally { restore(); }
+});

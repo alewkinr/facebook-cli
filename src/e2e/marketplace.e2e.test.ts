@@ -45,7 +45,7 @@ describe('E2E: Facebook Marketplace Search', () => {
       if (listing.price !== null) expect(listing.price).toBeGreaterThanOrEqual(0);
 
       expect(listing).toHaveProperty('location');
-      expect(typeof listing.location).toBe('string');
+      expect(listing.location === null || typeof listing.location === 'string').toBe(true);
 
       expect(listing).toHaveProperty('url');
       expect(typeof listing.url).toBe('string');
@@ -54,8 +54,8 @@ describe('E2E: Facebook Marketplace Search', () => {
       expect(listing).toHaveProperty('images');
       expect(Array.isArray(listing.images)).toBe(true);
 
-      expect(listing).toHaveProperty('seller');
-      expect(listing.seller).toHaveProperty('name');
+      // Search cards never show a seller.
+      expect(listing.seller).toBeNull();
 
       log(`Found ${data.listings.length} listings`);
       log(`First listing: "${listing.title}" - $${listing.price}`);
@@ -137,7 +137,7 @@ describe('E2E: Listing Details', () => {
     expect(detailData).toHaveProperty('images');
     expect(Array.isArray(detailData.images)).toBe(true);
     expect(detailData).toHaveProperty('seller');
-    expect(detailData.seller).toHaveProperty('name');
+    if (detailData.seller !== null) expect(typeof detailData.seller.name).toBe('string');
     expect(detailData).toHaveProperty('url');
     
     log(`Got details for: "${detailData.title}"`);

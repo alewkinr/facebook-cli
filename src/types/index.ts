@@ -6,13 +6,16 @@ export interface Listing {
   priceChange?: { previous:number; since:string; delta:number; dropped:boolean };
   /** ISO 4217 code, or null when the page shows no recognisable currency. */
   currency: string | null;
-  location: string;
+  /** null when neither the card nor the page names a place. */
+  location: string | null;
   description?: string;
   images: string[];
+  /** null on search results, which never show one, and when a listing page names none. */
   seller: {
-    id: string;
+    /** Marketplace profile ID, or null when the profile link carries none. */
+    id: string | null;
     name: string;
-  };
+  } | null;
   url: string;
   /** ISO time the CLI read this listing. Marketplace posting time is not scraped. */
   scrapedAt: string;
