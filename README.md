@@ -182,7 +182,7 @@ JSON goes to stdout. Pass `--format json` explicitly in automation.
 
 Know the current limits of the data:
 
-- Search results never include images or the seller. Fetch `listing` for those.
+- Search results carry at most one thumbnail and no seller. Fetch `listing` for full photos and the seller.
 - `scrapedAt` is when the CLI read the listing. When it was posted is not scraped yet.
 - Missing values appear as `null` (`title`, `price`) or as placeholder strings such as
   `Unknown Location` and `Unknown Seller`.

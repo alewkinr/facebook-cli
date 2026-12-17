@@ -9,6 +9,7 @@ type SearchSnapshot = {
   href: string;
   text: string;
   imgAlt?: string | null;
+  imgSrc?: unknown;
   ariaLabel?: string | null;
 };
 
@@ -423,7 +424,8 @@ test('applies location and radius through the real agent-browser adapter', async
         <div id="radius-options"></div>
         <div role="button" onclick="document.body.dataset.applied=document.querySelector('input').value">Apply</div>
       </div>
-      <a href="/marketplace/item/903"><img alt="Desk dans Los Angeles, CA">125 USD Desk Los Angeles, CA</a>
+      <meta http-equiv="Content-Security-Policy" content="img-src data:">
+      <a href="/marketplace/item/903"><img alt="Desk dans Los Angeles, CA" src="https://scontent.example.fbcdn.net/desk.jpg">125 USD Desk Los Angeles, CA</a>
     </main>`;
   const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
   const adapter = new AgentBrowserAdapter({ session: `location-fixture-${Date.now()}` });
@@ -455,7 +457,8 @@ test('applies location and radius through the real agent-browser adapter', async
 
     expect(state).toEqual({ suggestion: 'clicked', radius: '50', applied: 'Los Angeles, CA' });
     expect(listings).toHaveLength(1);
-    expect(listings[0]).toMatchObject({ id: '903', price: 125, currency: 'USD', location: 'Los Angeles, CA' });
+    expect(listings[0]).toMatchObject({ id: '903', price: 125, currency: 'USD', location: 'Los Angeles, CA',
+      images: ['https://scontent.example.fbcdn.net/desk.jpg'] });
   } finally {
     await adapter.close();
   }
@@ -565,6 +568,16 @@ test('currencies come from symbols or ISO codes and stay null when absent', asyn
     const rows = await new MarketplaceManager().search({query:'desk'});
     expect(rows.map(r => [r.price, r.currency])).toEqual([[45,'GBP'],[80,'CAD'],[1200,'PLN'],[90,'CHF'],[300,null]]);
     expect(toMarkdownListings(rows.slice(4))).toContain('**Price:** 300\n');
+  } finally { restore(); }
+});
+
+test('search cards keep Facebook CDN thumbnails and drop other image sources', async () => {
+  const sources = ['https://scontent.xx.fbcdn.net/v/t45/desk.jpg', 'data:image/gif;base64,R0lGOD', 42, '  '];
+  const page = new FakeMarketplacePage(sources.map((imgSrc,i) => ({text: '10 € Desk', href: '/marketplace/item/'+i, imgSrc})));
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const rows = await new MarketplaceManager().search({query:'desk'});
+    expect(rows.map(r => r.images)).toEqual([['https://scontent.xx.fbcdn.net/v/t45/desk.jpg'],[],[],[]]);
   } finally { restore(); }
 });
 

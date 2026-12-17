@@ -49,6 +49,7 @@ interface SearchCardSnapshot {
   href: string;
   text: string;
   imgAlt: string | null;
+  imgSrc: string | null;
   ariaLabel: string | null;
 }
 
@@ -142,7 +143,8 @@ function normalizeSearchCard(snapshot: SearchCardSnapshot, now: Date): Listing |
     price: parsedPrice.amount,
     currency: parsedPrice.currency,
     location,
-    images: [],
+    // Only Facebook's CDN serves listing photos; anything else is a placeholder or tracking pixel.
+    images: snapshot.imgSrc?.includes('fbcdn.net') ? [snapshot.imgSrc] : [],
     seller: { id: '', name: 'Unknown' },
     url: `https://facebook.com${href.split('?')[0]}`,
     scrapedAt: now.toISOString(),
@@ -188,6 +190,7 @@ function assertSearchSnapshots(value: unknown): SearchCardSnapshot[] {
     href: stringOrEmpty(snapshot.href),
     text: stringOrEmpty(snapshot.text),
     imgAlt: typeof snapshot.imgAlt === 'string' ? snapshot.imgAlt : null,
+    imgSrc: typeof snapshot.imgSrc === 'string' ? snapshot.imgSrc.trim() || null : null,
     ariaLabel: typeof snapshot.ariaLabel === 'string' ? snapshot.ariaLabel : null,
   }));
 }
@@ -218,6 +221,7 @@ const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(
   href: link.getAttribute('href') || '',
   text: link.textContent || '',
   imgAlt: link.querySelector('img')?.getAttribute('alt') || null,
+  imgSrc: link.querySelector('img')?.getAttribute('src') || null,
   ariaLabel: link.getAttribute('aria-label') || null,
 })))()`;
 

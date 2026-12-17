@@ -6,6 +6,10 @@
 - `currency` is now `null` when the price shows no recognisable symbol or code, instead of defaulting to EUR. Prices in pounds, francs, złoty and other currencies now parse with their ISO code. A bare `$` is still reported as USD. Price history for listings whose detected currency changes starts a new series.
 - Markdown shows free listings as `Free` and omits the code when the currency is unknown.
 
+## Changes
+
+- Search results include the card thumbnail in `images` when Facebook serves one.
+
 # 2.0.0
 
 ## Upgrade from 1.x
