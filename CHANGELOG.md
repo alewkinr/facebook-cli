@@ -1,0 +1,17 @@
+# 2.0.0
+
+## Upgrade from 1.x
+
+- Install Bun 1.3 or newer and regular Google Chrome on macOS or Linux.
+- Run `facebook-cli login`, complete verification yourself, then quit the dedicated Chrome instance. Run `facebook-cli doctor` to check access. If you already signed in with the dedicated profile, start with `doctor`.
+- The CLI uses `~/.facebook-cli/chrome-profile`. It ignores legacy Facebook password variables, exported cookies and `FACEBOOK_SESSION_DIR`. Keep this directory private.
+- Update JSON consumers to accept `null` for unknown prices. Zero means a free listing. Price bounds exclude unknown prices.
+- Pass `--format json` explicitly for structured errors on stderr. Check exit status before treating an empty response as a successful search.
+
+## Changes
+
+- Search collects unique results across scrolls, applies price bounds and checks category selection. Use `--sort newest` or `--sort cheapest`.
+- Save filters with `search --save desks -q desk`. Use `search --run desks --new-only` to see unseen results or `search --run desks --watch 300` to repeat every five minutes.
+- Fetch multiple listings in order with `listing --id 123,456`. Each result includes a listing or an error. Partial failure exits with status 1.
+- Add `--track-prices` to record local price history by listing and currency.
+- Chrome can recover a stale local profile lock when its owner has exited. The CLI leaves lock files to Chrome.
