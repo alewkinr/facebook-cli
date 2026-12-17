@@ -220,7 +220,7 @@ Failures exit 1 and print one message with recovery advice to stderr. With
 {"error":{"code":"AUTH","message":"Facebook sign-in or verification required","recovery":"Run facebook-cli login and quit dedicated Chrome after signing in."}}
 ```
 
-Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `LOCATION`, `CATEGORY`, `SAVED`, `QUERY`,
+Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `LOCATION`, `CATEGORY`, `SAVED`, `STATE`, `QUERY`,
 `USAGE`, `INPUT`, `MISSING`, `INTERNAL`. `--debug` adds sanitized source coordinates,
 never exception text, URLs or local paths. Ctrl-C exits 130.
 
@@ -237,6 +237,10 @@ Everything lives in `~/.facebook-cli`, created owner-only (`0700`):
 | `searches.json` | Saved searches. |
 | `seen.json` | Seen listing IDs per filter set. |
 | `prices.json` | Price observations per listing and currency. |
+
+An unreadable `seen.json` or `prices.json` is renamed to `*.corrupt` and started afresh.
+An unreadable `searches.json` is never discarded: commands fail with `STATE` until it is
+fixed or removed.
 
 Keep the directory private. Your personal Chrome profile is never used. The CLI ignores
 legacy credentials, `FACEBOOK_SESSION_DIR` and exported cookie files.

@@ -1,5 +1,5 @@
 import {test,expect,afterEach} from 'bun:test';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import { LocalState, PRICE_HISTORY_LIMIT, SEEN_LIMIT } from './state';
@@ -65,6 +65,21 @@ test('seen IDs are capped, forgetting listings no longer returned first',()=>{
   state.unseen(options,rows(['keep',...many.slice(0,SEEN_LIMIT-1)])).commit();
   const next = state.unseen(options,rows(['keep','old']));
   expect(next.listings.map(row => row.id)).toEqual(['old']);
+});
+
+test('damaged caches are moved aside, damaged saved searches fail as STATE',()=>{
+  const warnings: string[] = [];
+  const state = new LocalState(root, message => { warnings.push(message); });
+  state.list(); // creates the private state directory
+  writeFileSync(join(root,'seen.json'),'{"truncated":');
+  writeFileSync(join(root,'prices.json'),'{"k":"not an array"}');
+  expect(state.unseen({query:'x',limit:1},[{id:'a'}] as Listing[]).listings).toHaveLength(1);
+  expect(state.observe({id:'a',price:5,currency:'USD'} as Listing).observedAt).toBeDefined();
+  expect(warnings).toHaveLength(2);
+  expect(readdirSync(root).filter(name => name.endsWith('.corrupt'))).toHaveLength(2);
+  writeFileSync(join(root,'searches.json'),'not json');
+  expect(() => state.list()).toThrow(expect.objectContaining({code:'STATE'}));
+  expect(readFileSync(join(root,'searches.json'),'utf8')).toBe('not json');
 });
 
 test('history compares known observations only in matching currency',()=>{

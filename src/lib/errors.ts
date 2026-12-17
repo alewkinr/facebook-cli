@@ -6,6 +6,7 @@ const guidance = {
   SCRAPE: ['Marketplace layout unavailable', 'Check Marketplace access and update the CLI.'],
   LOCATION: ['Marketplace location or radius could not be set', 'Check the --location spelling, retry with --headed, or omit --location.'],
   CATEGORY: ['Unsupported or unverified category', 'Use an exact visible category label or omit --category.'],
+  STATE: ['Saved searches file is unreadable', 'Fix or remove ~/.facebook-cli/searches.json; it holds your saved searches.'],
   SAVED: ['Invalid or missing saved search', 'Check facebook-cli saved list.'],
   QUERY: ['Missing search query', 'Pass --query, or run a saved search with search --run <name>.'],
   USAGE: ['Invalid command or options', 'Check --help for required flags.'],

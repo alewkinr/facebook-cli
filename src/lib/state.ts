@@ -28,13 +28,28 @@ function validate(input:Partial<Filters>): Filters {
   return result.data;
 }
 
+const CACHES = new Set(['seen','prices']);
+
 export class LocalState {
-  constructor(private root = join(homedir(),'.facebook-cli')) {}
+  constructor(
+    private root = join(homedir(),'.facebook-cli'),
+    private warn: (message:string) => void = message => console.error(message),
+  ) {}
 
   private read<T>(name:string, schema:z.ZodType<T>):T {
     ensureSessionDir(this.root);
     const path = join(this.root,name+'.json');
-    return schema.parse(existsSync(path) ? JSON.parse(readFileSync(path,'utf8')) : {});
+    if (!existsSync(path)) return schema.parse({});
+    try {
+      return schema.parse(JSON.parse(readFileSync(path,'utf8')));
+    } catch (error) {
+      // Saved searches are user data: never discard them. Seen IDs and prices are caches.
+      if (!CACHES.has(name)) throw new Failure('STATE', error);
+      const aside = `${path}.${Date.now()}.corrupt`;
+      renameSync(path,aside);
+      this.warn(`Unreadable ${name}.json moved to ${aside}; starting it afresh.`);
+      return schema.parse({});
+    }
   }
 
   private write(name:string,value:unknown) {
