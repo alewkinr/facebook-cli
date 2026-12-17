@@ -1,99 +1,167 @@
 # Facebook CLI
 
-A headless CLI tool for exploring Facebook Marketplace using the pinned `agent-browser` CLI.
+A headless CLI for exploring Facebook Marketplace. It drives your regular Google Chrome
+through the pinned [`agent-browser`](https://www.npmjs.com/package/agent-browser) CLI and
+prints JSON or Markdown for scripts and LLMs.
 
-## Features
+- **Search** by keyword, location, radius, price range, category and sort order.
+- **Listing details** for one or many IDs in a single browser session.
+- **Saved searches**, **unseen-only results**, **watch mode** and **price tracking**, kept
+  in local files.
+- **Manual sign-in** in a dedicated Chrome profile; no credentials pass through the CLI.
+- **Stable error codes** with recovery advice, as text or JSON.
 
-- **Marketplace Search**: Search for listings by keyword, location, price range, and category
-- **Listing Details**: Get detailed information about specific listings
-- **Manual login**: Sign in once in regular Google Chrome
-- **Headless Operation**: Search and listing run in the background by default
-- **LLM-Ready Output**: Supports JSON and Markdown output formats
+This is unofficial browser automation, not a Facebook API client. See the
+[disclaimer](#disclaimer).
 
 ## Installation
 
-Requires Bun 1.3 or newer. Node.js is not required: the project invokes the
-pinned `agent-browser` launcher through the active Bun runtime.
+Requires Bun 1.3 or newer and regular Google Chrome in its standard location on macOS
+or Linux. Node.js is not required: the pinned `agent-browser` launcher runs through the
+active Bun runtime. Windows is not supported.
 
 ```bash
-# Clone the repository
-git clone <repository-url>
+git clone https://github.com/alewkinr/facebook-cli.git
 cd facebook-cli
-
-# Install dependencies
 bun install
-
 bun run build
 ```
 
-## Usage
+Run from the checkout with `bun run src/index.ts <command>`, or use the built
+`facebook-cli` binary. The examples below use `facebook-cli`.
 
-### Sign in
+## Sign in
 
-Install regular Google Chrome in its standard location on macOS or Linux.
-Run `facebook-cli login` (or `bun run src/index.ts login` from the checkout).
-Complete Facebook sign-in and any Google verification yourself. Chrome runs
-directly without agent-browser or a login deadline. Quit the dedicated Chrome
-instance when finished (on macOS use Cmd+Q in that instance). Closing the window
-alone may leave Chrome running. Exiting Chrome does not confirm authentication.
+```bash
+facebook-cli login
+```
 
-Run `facebook-cli search --query laptop --limit 1`, then
-`facebook-cli listing --id <returned-id>` to check reuse. Both commands use
-the pinned agent-browser with the same regular Chrome executable and profile.
-When the profile is free, the CLI starts Chrome directly on a temporary local
-debugging port, connects agent-browser, then quits that Chrome process. Add
-`--headed` to see it.
+This opens Chrome with the dedicated profile at `~/.facebook-cli/chrome-profile`.
+Complete Facebook sign-in and any Google verification yourself; there is no deadline.
+Chrome runs directly, without agent-browser or remote debugging. Quit that Chrome
+instance when finished (on macOS use Cmd+Q in that instance; closing the window alone
+may leave Chrome running).
 
-If the dedicated browser is already running with `--remote-debugging-port=9222`,
-search and listing reuse it. The CLI checks the profile lock, Chrome process and
-local listener with `ps` and `lsof` before connecting. Each command opens and
-selects a fresh tab, then closes only that tab. Existing windows stay open and
-retain their current display mode. Manual login always runs without debugging.
+After Chrome exits, login checks the saved session headlessly and exits 1 with an
+AUTH error if sign-in did not stick. Repeat `login` whenever a command reports an
+expired session or a verification prompt.
 
-### Marketplace Commands
+## Commands
 
-**Search for listings:**
+### search
+
 ```bash
 # Basic search
-bun run src/index.ts search --query "vintage bike"
+facebook-cli search --query "vintage bike"
 
 # With filters
-bun run src/index.ts search \
+facebook-cli search \
   --query "laptop" \
   --location "San Francisco, CA" \
   --radius 20 \
   --min-price 100 \
   --max-price 500 \
-  --limit 10 \
-  --format json
-
-# Output as markdown
-bun run src/index.ts search --query "furniture" --format markdown
-
-# Show browser window (headed mode)
-bun run src/index.ts search --query "car" --headed
+  --sort cheapest \
+  --limit 10
 ```
 
-**Get listing details:**
+| Option | Description |
+| --- | --- |
+| `--query`, `-q` | Search text. Required unless `--run` supplies it. |
+| `--location`, `-l` | Location picked from Marketplace's location dialog. |
+| `--radius`, `-r` | Radius in miles, mapped to the nearest Marketplace choice (10–250 km). |
+| `--min-price`, `--max-price` | Price bounds, sent to Marketplace and rechecked locally. |
+| `--category` | Exact visible Marketplace category label. |
+| `--sort` | `newest` or `cheapest`. Default follows Marketplace. |
+| `--limit` | Maximum results (default 20). |
+| `--format` | `json` (default) or `markdown`. |
+| `--track-prices` | Record prices and report changes (see [Price tracking](#price-tracking)). |
+| `--headed` | Show the browser window. |
+| `--debug` | Add sanitized source coordinates to errors. |
+
+Behavior worth knowing:
+
+- Listings with no known price appear as `null`; any price bound excludes them.
+- Search reads up to 30 scroll batches, stopping at the limit or after two batches with
+  no new IDs.
+- `--sort newest` asks Marketplace for creation order and relies on the site honoring
+  it. `--sort cheapest` also orders the collected cards locally, unknown prices last.
+  Neither guarantees ordering beyond the collected results.
+- `--category` fails with a CATEGORY error when the label is not visible or the
+  selection cannot be confirmed, rather than silently searching unfiltered.
+
+### listing
+
 ```bash
-bun run src/index.ts listing --id 1234567890 --format markdown
+facebook-cli listing --id 1234567890 --format markdown
+facebook-cli listing --id 123,456,789
 ```
 
-## Configuration
+A single ID prints the listing object. Comma-separated IDs share one browser session
+and print `{"results": [...]}` in input order, where each entry has `id` and either
+`listing` or `error`. A partial failure exits 1. A verification prompt stops further
+requests. `--format`, `--track-prices`, `--headed` and `--debug` work as for `search`.
 
-Chrome manages session state in `~/.facebook-cli/chrome-profile` (owner-only,
-outside the checkout). Keep the entire directory private. The CLI ignores legacy
-credentials, `FACEBOOK_SESSION_DIR` and exported cookie files. Your personal Chrome
-profile stays separate. Use `FACEBOOK_SLOW_MO` for extra delay in milliseconds.
+### Saved searches
 
-Run one command at a time. If the profile is locked, quit the dedicated Chrome
-instance and wait for other commands to finish. Leave Chrome's locks intact.
-For an expired session or verification prompt, run `facebook-cli login` again.
+```bash
+facebook-cli search --save desks --query desk --max-price 150 --limit 5
+facebook-cli search --list-saved
+facebook-cli search --run desks --limit 10
+facebook-cli search --remove-saved desks
+```
 
-## Output Formats
+`--save` stores validated filters without opening Chrome and replaces an existing name.
+Options passed with `--run` override the saved filters for that run only.
 
-### JSON (default)
-Structured data suitable for programmatic use:
+### Unseen results
+
+```bash
+facebook-cli search --run desks --new-only
+facebook-cli search --run desks --new-only --reset-seen
+```
+
+`--new-only` returns all matches the first time, then only IDs not returned before. IDs
+are remembered after output succeeds, so a failed run can be retried. A search is
+identified by its filters, including sort but excluding limit and saved name.
+`--reset-seen` replaces that history with the current batch. The limit applies before
+unseen filtering.
+
+### Watch
+
+```bash
+facebook-cli search --run desks --watch 300
+```
+
+Runs immediately with unseen tracking, then waits 300 seconds after each completed poll.
+Each poll prints one result document. `--reset-seen` applies to the first poll only.
+Ctrl-C interrupts the wait or stops at an operation boundary. Any failure, including a
+verification prompt, ends the watch.
+
+### Price tracking
+
+Add `--track-prices` to `search` or `listing` to record each known price in
+`~/.facebook-cli/prices.json`. Output then includes `observedAt` and, after an earlier
+observation in the same currency, `priceChange`:
+
+```json
+"priceChange": { "previous": 220, "since": "2026-12-10T09:00:00.000Z", "delta": -20, "dropped": true }
+```
+
+### doctor
+
+```bash
+facebook-cli doctor
+```
+
+Checks, in order, the Chrome install, the profile, the browser connection, sign-in and
+Marketplace access. It prints `{"results": [...]}` with one `ok`, `failed` or `skipped`
+entry per stage and exits 1 on failure. Stages after a failure are skipped.
+
+## Output
+
+JSON goes to stdout. Pass `--format json` explicitly in automation.
+
 ```json
 {
   "listings": [
@@ -103,118 +171,133 @@ Structured data suitable for programmatic use:
       "price": 200,
       "currency": "USD",
       "location": "San Francisco, CA",
-      "seller": { "name": "John D.", "id": "789" },
+      "images": [],
+      "seller": { "id": "", "name": "Unknown" },
       "url": "https://facebook.com/marketplace/item/123456",
-      "images": ["https://..."],
-      "postedAt": "2026-02-08T10:00:00.000Z"
+      "postedAt": "2026-12-17T10:00:00.000Z"
     }
   ]
 }
 ```
 
-### Markdown
-Human-readable format optimized for LLM consumption:
+Know the current limits of the data:
+
+- Search results never include images or the seller. Fetch `listing` for those.
+- `postedAt` is the time of the scrape, not when the item was listed.
+- Missing values appear as `null` (`title`, `price`) or as placeholder strings such as
+  `Unknown Location` and `Unknown Seller`.
+- Currency is detected only from `$` and `€` and defaults to EUR.
+
+`--format markdown` renders the same data for reading:
+
 ```markdown
 # Facebook Marketplace Search
 
-## 1. Vintage Road Bike - $200
+## 1. Vintage Road Bike
+- **ID:** 123456
+- **Price:** $200 USD
 - **Location:** San Francisco, CA
-- **Seller:** John D.
-- **Posted:** 2 days ago
+- **Seller:** Unknown
+- **Posted:** 12/17/2026
 - **URL:** https://facebook.com/marketplace/item/123456
 ```
 
-## Testing
+## Errors
 
-Run the test suite:
-```bash
-# Run all tests
-bun test
+Failures exit 1 and print one message with recovery advice to stderr. With
+`--format json`, stderr holds a single JSON document and stdout stays empty:
 
-# Run tests in watch mode
-bun test --watch
-
-# Run specific test file
-bun test src/lib/browser.test.ts
+```json
+{"error":{"code":"AUTH","message":"Facebook sign-in or verification required","recovery":"Run facebook-cli login and quit dedicated Chrome after signing in."}}
 ```
 
-Use `FACEBOOK_LIVE_TESTS=0 bun test --no-env-file` for offline testing.
-Local HTML fixtures require the agent-browser test runtime (`bun run browser:install`).
-Live tests require explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in CLI profile.
+Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `CATEGORY`, `SAVED`,
+`USAGE`, `INPUT`, `MISSING`, `INTERNAL`. `--debug` adds sanitized source coordinates,
+never exception text, URLs or local paths. Ctrl-C exits 130.
 
-## Architecture
+An empty result is not proof that nothing matches. If results look wrong, run
+`facebook-cli doctor` or retry with `--headed`.
 
-```
-src/
-  commands/
-    marketplace.ts    # Marketplace commands
-  lib/
-    agent-browser.ts  # agent-browser process adapter
-    browser.ts        # browser session manager
-    auth.ts           # Authentication & session handling
-    marketplace.ts    # Marketplace scraping logic
-    utils.ts          # Utility functions
-  types/
-    index.ts          # TypeScript type definitions
-  config.ts           # Configuration management
-  index.ts            # CLI entry point
-```
+## Chrome and local data
+
+Everything lives in `~/.facebook-cli`, created owner-only (`0700`):
+
+| Path | Contents |
+| --- | --- |
+| `chrome-profile/` | Dedicated Chrome profile with your Facebook session. |
+| `searches.json` | Saved searches. |
+| `seen.json` | Seen listing IDs per filter set. |
+| `prices.json` | Price observations per listing and currency. |
+
+Keep the directory private. Your personal Chrome profile is never used. The CLI ignores
+legacy credentials, `FACEBOOK_SESSION_DIR` and exported cookie files.
+
+When the profile is free, `search`, `listing` and `doctor` start Chrome on a temporary
+local debugging port, connect agent-browser, then quit Chrome. If the dedicated Chrome
+is already running with `--remote-debugging-port=9222`, they reuse it: the CLI verifies
+the profile lock, process and local listener with `ps` and `lsof`, opens a fresh tab,
+and closes only that tab.
+
+Run one command at a time. If the profile is locked, quit the dedicated Chrome instance
+and wait for other commands to finish. Leave Chrome's lock files intact. Local JSON
+files also assume one writer at a time.
+
+Set `FACEBOOK_SLOW_MO` to add a delay in milliseconds between browser steps.
 
 ## Development
 
 ```bash
-# Type checking
+bun run dev -- search --query desk   # run from source
 bun run typecheck
-
-# Development mode
-bun run dev
-
-# Build for production
+bun run lint
 bun run build
 ```
 
+Offline tests use page doubles and local HTML fixtures. The fixtures need the
+agent-browser runtime (`bun run browser:install`):
+
+```bash
+FACEBOOK_LIVE_TESTS=0 bun test --no-env-file
+```
+
+Live tests need explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in dedicated profile.
+
+### Architecture
+
+```
+src/
+  index.ts                # CLI entry, JSON error mode, interrupt handling
+  config.ts               # Runtime settings and private directory checks
+  commands/
+    login.ts              # Manual Chrome sign-in and session check
+    doctor.ts             # Staged access diagnostics
+    marketplace.ts        # search and listing commands
+  lib/
+    agent-browser.ts      # agent-browser process adapter
+    browser.ts            # Browser session manager and human-like delays
+    chrome.ts             # Chrome discovery and dedicated profile paths
+    chrome-connection.ts  # Launch, attach and tab ownership over CDP
+    auth.ts               # Sign-in and verification detection
+    marketplace.ts        # Search and listing scraping
+    state.ts              # Saved searches, seen IDs and price history
+    watch.ts              # Polling loop for --watch
+    errors.ts             # Failure codes, classification and reporting
+    interrupt.ts          # SIGINT/SIGTERM cancellation
+    logger.ts             # Leveled stderr logger (currently unused)
+    utils.ts              # Delays and Markdown rendering
+  types/
+    index.ts              # Listing and search option types
+```
+
+An agent skill for this CLI lives in `skills/SKILL.md`; install it with
+`bun run install:skill`.
+
 ## Disclaimer
 
-This tool uses browser automation to interact with Facebook. This may violate Facebook's Terms of Service. Use at your own risk and consider using Facebook's official APIs where available.
+This tool uses browser automation to interact with Facebook, which may violate
+Facebook's Terms of Service. Use it only with accounts and data you are authorized to
+access, and at your own risk.
 
 ## License
 
 MIT
-
-Search accepts an exact visible category label via `--category`. Prices without
-a known amount appear as null and any price bound excludes them. Search reads
-up to 30 batches, stopping at the limit or after two batches without new IDs.
-Default order follows Marketplace. `--sort newest` requests Marketplace creation
-order and relies on the site honoring it. `--sort cheapest` requests ascending
-prices and stably orders collected cards before truncating, unknown prices last.
-Neither option guarantees ordering beyond the collected results.
-
-For automation pass `--format json` explicitly. Search and listing failures exit
-1 and write one JSON document to stderr, e.g.
-`{"error":{"code":"AUTH","message":"…","recovery":"…"}}`.
-Successful JSON stays on stdout. `--debug` adds sanitized source coordinates.
-
-`facebook-cli doctor` runs live access checks in order, reporting JSON on stdout and exiting 1 on failure. Dependent checks are marked skipped.
-
-`listing --id 123,456` shares a session and returns ordered `results` on stdout.
-Each entry contains `id` and either `listing` or `error`. Partial failure exits 1.
-A verification prompt blocks further requests. Single IDs retain their original output.
-
-Save filters without opening Chrome using `search --save desks --query desk --limit 5`.
-Use `search --list-saved`, `search --run desks --limit 10` or
-`search --remove-saved desks`. Saving replaces that name. Explicit filter overrides
-apply to one run. Local JSON files live under `~/.facebook-cli`. Run one writer at a time.
-
-`search --new-only` shows all collected matches the first time and remembers
-IDs after successful output. Filters including sort identify a search, excluding
-limit and saved name. `--reset-seen` replaces that history with the current batch.
-The limit applies before unseen filtering.
-
-Add `--track-prices` to search or listing to record known displayed prices
-in prices.json. JSON includes observedAt and, after a prior observation in the same
-currency, priceChange with previous price, date, signed delta and dropped flag.
-
-`search --run desks --watch 300` runs immediately with unseen tracking and waits
-300 seconds after each completed poll. Each poll prints one result document.
-Reset applies once. Ctrl-C interrupts the wait or stops at an operation boundary.
-Any failure, including a verification prompt, ends the watch.

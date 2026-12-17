@@ -14,24 +14,34 @@ A headless CLI tool built with Bun for exploring Facebook Marketplace using the 
 
 ### Commands
 ```
+facebook-cli login                      Manual sign-in in dedicated Chrome, then a headless session check
+facebook-cli doctor                     Staged Chrome/profile/connection/sign-in/Marketplace checks (JSON)
+
 facebook-cli search --query <query> [options]
   --location, -l    Location string (e.g., "San Francisco, CA")
   --radius, -r      Search radius in miles with location
   --min-price       Minimum price
   --max-price       Maximum price
-  --category        Category filter
+  --category        Exact visible Marketplace category label
+  --sort            newest | cheapest
   --limit           Maximum results (default: 20)
   --format          Output format: json | markdown (default: json)
+  --track-prices    Record prices and report changes
+  --save <name> | --run <name> | --list-saved | --remove-saved <name>
+  --new-only, --reset-seen, --watch <seconds>
 
-facebook-cli listing --id <id>
+facebook-cli listing --id <id>[,<id>...]
   --format          Output format: json | markdown
+  --track-prices    Record prices and report changes
 ```
+
+All of search, listing and login accept `--debug`; search and listing accept `--headed`.
 
 
 Run `facebook-cli login` for unlimited manual sign-in in dedicated Chrome.
 Quit it when finished. Chrome retains state in `~/.facebook-cli/chrome-profile`.
 Search and listing close Chrome they start and release only their tab when borrowing Chrome.
-Repeat login for verification or expiry.
+Login then checks the session headlessly. Repeat login for verification or expiry.
 
 Run `FACEBOOK_LIVE_TESTS=0 bun test --no-env-file` offline. Live tests require
 explicit `FACEBOOK_LIVE_TESTS=1` and a signed-in dedicated profile.
@@ -70,18 +80,28 @@ Human-readable format optimized for LLM consumption with clear headers and struc
 ## File Structure
 ```
 src/
+  index.ts                # CLI entry, JSON error mode, interrupt handling
+  config.ts               # Runtime settings and private directory checks
   commands/
-    marketplace.ts      # Marketplace commands
+    login.ts              # Manual Chrome sign-in and session check
+    doctor.ts             # Staged access diagnostics
+    marketplace.ts        # search and listing commands
   lib/
-    agent-browser.ts    # agent-browser process adapter
-    browser.ts          # browser session manager
-    auth.ts             # Authentication & session handling
-    marketplace.ts      # Marketplace scraping logic
-    utils.ts            # Utility functions
+    agent-browser.ts      # agent-browser process adapter
+    browser.ts            # Browser session manager
+    chrome.ts             # Chrome discovery and dedicated profile paths
+    chrome-connection.ts  # Launch, attach and tab ownership over CDP
+    auth.ts               # Sign-in and verification detection
+    marketplace.ts        # Search and listing scraping
+    state.ts              # Saved searches, seen IDs and price history
+    watch.ts              # Polling loop for --watch
+    errors.ts             # Failure codes, classification and reporting
+    interrupt.ts          # SIGINT/SIGTERM cancellation
+    logger.ts             # Leveled logger (currently unused)
+    utils.ts              # Delays and Markdown rendering
   types/
-    index.ts            # TypeScript type definitions
-  config.ts             # Configuration management
-  index.ts              # CLI entry point
+    index.ts              # TypeScript type definitions
+  e2e/                    # Live Marketplace tests (FACEBOOK_LIVE_TESTS=1)
 ```
 
 ## Linting & Type Checking
