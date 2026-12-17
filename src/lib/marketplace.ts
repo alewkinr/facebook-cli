@@ -223,11 +223,22 @@ const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(
 
 const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   const pricePattern = new RegExp(${JSON.stringify(PRICE_SOURCE)});
+  const wholePrice = new RegExp('^\\\\s*' + pricePattern.source + '\\\\s*$');
+  const isFree = (text) => /^\\s*(free|gratuit)\\s*$/i.test(text);
+  const relatedItem = 'a[href*="/marketplace/item/"]';
   const main = document.querySelector('[role="main"]') || document.body;
-  const title = main.querySelector('h1, [role=heading][aria-level="1"]')?.textContent?.trim() || 'Unknown Item';
-  const bodyText = document.body.textContent || '';
-  const priceMatch = bodyText.match(pricePattern);
-  const priceText = priceMatch?.[0] || Array.from(main.querySelectorAll('span')).find(el => /^(free|gratuit)$/i.test(el.textContent.trim()))?.textContent || '';
+  const heading = main.querySelector('h1, [role=heading][aria-level="1"]');
+  const title = heading?.textContent?.trim() || 'Unknown Item';
+  // Prefer the first element after the title whose whole text is a price. Related and sponsored
+  // cards link to other items, so their prices never count. Fall back to main text without them.
+  const leaves = heading ? Array.from(main.querySelectorAll('*')).filter((element) => !element.children.length
+    && !element.closest(relatedItem)
+    && heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) : [];
+  const anchored = leaves.map((element) => element.textContent || '').find((text) => wholePrice.test(text) || isFree(text));
+  const scoped = main.cloneNode(true);
+  scoped.querySelectorAll(relatedItem).forEach((element) => element.remove());
+  const priceText = anchored?.trim() || (scoped.textContent || '').match(pricePattern)?.[0]
+    || Array.from(main.querySelectorAll('span')).find(el => isFree(el.textContent || ''))?.textContent || '';
   const description = Array.from(main.querySelectorAll('div')).find((element) => {
     const text = (element.textContent || '').trim();
     return text.length > 50 && text.length < 500 && !element.querySelector('h1') && !text.includes('€') && text.split(' ').length > 5;

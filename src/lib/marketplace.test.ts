@@ -462,11 +462,13 @@ test('applies location and radius through the real agent-browser adapter', async
 }, 120000);
 
 test('maps a local listing-details fixture through the real agent-browser adapter', async () => {
-  const html = `<!doctype html><main role="main">
+  const html = `<!doctype html><nav><span>12 €</span></nav><main role="main">
+    <a href="/marketplace/item/555"><span>45 €</span></a>
     <div><h1>Oak Table</h1>This wrapper is deliberately long enough that it must not be mistaken for the listing description text.</div>
     <a href="/marketplace/ Oakland, CA">Oakland, CA</a>
     <a href="/marketplace/profile/42">Alex Seller</a>
-    <div>Solid oak table in excellent condition with a durable finish and carefully maintained hardware.</div>
+    <a href="/marketplace/item/556"><span>60 EUR</span><span>Sponsored chair</span></a>
+    <div>Solid oak table in excellent condition with a durable finish and hardware, paid 450 EUR new.</div>
     <meta http-equiv="Content-Security-Policy" content="img-src data:">
     <img src="https://static.example.fbcdn.net/table.jpg">
     <div>300 EUR</div>
@@ -495,7 +497,7 @@ test('maps a local listing-details fixture through the real agent-browser adapte
       title: 'Oak Table',
       price: 300,
       currency: 'EUR',
-      description: 'Solid oak table in excellent condition with a durable finish and carefully maintained hardware.',
+      description: 'Solid oak table in excellent condition with a durable finish and hardware, paid 450 EUR new.',
       images: ['https://static.example.fbcdn.net/table.jpg'],
       seller: { id: '42', name: 'Alex Seller' },
     });
@@ -506,6 +508,17 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     fixtureBrowser.getPage = () => alternate;
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({title:'Chaise',price:null,images:[]});
+    // Without a standalone price element, read main text but never a related item's price.
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><a href="/marketplace/item/9"><span>20 €</span></a><h1>Lamp</h1><div>Price 80 € firm</div></main>'`);
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({title:'Lamp',price:80,currency:'EUR'});
+    // A padded standalone price after the title beats earlier text; Free is recognised there too.
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><div>Delivery 5 € extra</div><h1>Rug</h1><span> 35 € </span></main>'`);
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({title:'Rug',price:35,currency:'EUR'});
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><div>Delivery 5 € extra</div><h1>Box</h1><span> Free </span></main>'`);
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({title:'Box',price:0});
   } finally {
     await adapter.close();
   }
