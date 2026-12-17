@@ -215,7 +215,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
 
     try {
       await expect(new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA' }))
-        .rejects.toThrow('Failed to set Marketplace location filter');
+        .rejects.toMatchObject({ code: 'LOCATION', message: 'Failed to set Marketplace location filter' });
     } finally {
       restore();
     }

@@ -217,7 +217,7 @@ Failures exit 1 and print one message with recovery advice to stderr. With
 {"error":{"code":"AUTH","message":"Facebook sign-in or verification required","recovery":"Run facebook-cli login and quit dedicated Chrome after signing in."}}
 ```
 
-Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `CATEGORY`, `SAVED`, `QUERY`,
+Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `LOCATION`, `CATEGORY`, `SAVED`, `QUERY`,
 `USAGE`, `INPUT`, `MISSING`, `INTERNAL`. `--debug` adds sanitized source coordinates,
 never exception text, URLs or local paths. Ctrl-C exits 130.
 

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
 import { toMarkdownListings, toMarkdownResults, type ListingResult } from '../lib/utils';
-import { describeFailure, reportFailure } from '../lib/errors';
+import { describeFailure, Failure, reportFailure } from '../lib/errors';
 import { filterOptions, formatOption } from './filters';
 
 export interface SearchCommandFlags {
@@ -95,9 +95,9 @@ export async function runListingCommand(
       let blocked = false;
       for (const id of ids) {
         try {
-          if (blocked) throw new Error('Facebook verification required');
+          if (blocked) throw new Failure('AUTH', undefined, 'Facebook verification required');
           const listing = /^\d+$/.test(id) && await fetchListing(id);
-          if (!listing) throw new Error('Listing not found');
+          if (!listing) throw new Failure('MISSING', undefined, 'Listing not found');
           results.push({id,listing});
         } catch (cause) {
           const error = describeFailure(cause);
@@ -113,7 +113,7 @@ export async function runListingCommand(
     }
     const listing = await fetchListing(flags.id);
 
-    if (!listing) throw new Error('Listing not found');
+    if (!listing) throw new Failure('MISSING', undefined, 'Listing not found');
 
     if (flags.format === 'markdown') {
       console.log(toMarkdownListings([listing], {heading: 'Facebook Marketplace Listing', fullDescription: true}));

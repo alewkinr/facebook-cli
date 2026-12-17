@@ -1,3 +1,4 @@
+import { Failure } from './errors';
 import { config } from '../config';
 import { AgentBrowserAdapter, createSessionId, type AgentBrowserLaunchOptions } from './agent-browser';
 import { marketplaceChrome } from './chrome';
@@ -54,7 +55,7 @@ export class BrowserManager {
 
   getPage(): BrowserPage {
     if (!this.page) {
-      throw new Error('Browser not initialized. Call launch() first.');
+      throw new Failure('INTERNAL', undefined, 'Browser not initialized. Call launch() first.');
     }
     return this.page;
   }

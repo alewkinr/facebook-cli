@@ -1,3 +1,4 @@
+import { Failure } from './errors';
 import { spawn, spawnSync } from 'node:child_process';
 import { lstatSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +15,7 @@ export function verifyListener(chrome: Chrome, pid: string, port: number): void 
   if (!command?.startsWith(chrome.executable + ' ')
     || !(' ' + command + ' ').includes(' --user-data-dir=' + chrome.profile + ' ')
     || !listener?.split('\n').includes('n127.0.0.1:' + port)) {
-    throw new Error(locked);
+    throw new Failure('PROFILE', undefined, locked);
   }
 }
 
@@ -22,19 +23,19 @@ async function request(port: number, path: string, method = 'GET') {
   const response = await fetch(`http://127.0.0.1:${port}/json/${path}`, {
     method, redirect: 'error', signal: AbortSignal.timeout(3000),
   });
-  if (!response.ok) throw new Error('Dedicated Chrome connection failed. Quit that instance and retry.');
+  if (!response.ok) throw new Failure('BROWSER', undefined, 'Dedicated Chrome connection failed. Quit that instance and retry.');
   return response;
 }
 
 export async function attachChrome(chrome: Chrome, port = 9222) {
   const lock = join(chrome.profile, 'SingletonLock');
-  if (!lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(locked);
+  if (!lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Failure('PROFILE', undefined, locked);
   const pid = readlinkSync(lock).match(/-(\d+)$/)?.[1];
-  if (!pid) throw new Error(locked);
+  if (!pid) throw new Failure('PROFILE', undefined, locked);
   verifyListener(chrome, pid, port);
   const version = await (await request(port, 'version')).json() as { webSocketDebuggerUrl: string };
   const endpoint = version.webSocketDebuggerUrl;
-  if (!endpoint?.startsWith(`ws://127.0.0.1:${port}/devtools/browser/`)) throw new Error(locked);
+  if (!endpoint?.startsWith(`ws://127.0.0.1:${port}/devtools/browser/`)) throw new Failure('PROFILE', undefined, locked);
   verifyListener(chrome, pid, port);
   return endpoint;
 }
@@ -59,10 +60,10 @@ async function launchChrome(chrome: Chrome, headed: boolean, env: NodeJS.Process
   try {
     // Chrome reports its unique local endpoint on stderr. Never forward browser logs.
     const endpoint = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timed out starting dedicated Chrome.')), 20000);
+      const timer = setTimeout(() => reject(new Failure('BROWSER', undefined, 'Timed out starting dedicated Chrome.')), 20000);
       const finish = () => clearTimeout(timer);
       child.once('error', error => { finish(); reject(error); });
-      child.once('exit', () => { finish(); reject(new Error('Dedicated Chrome exited during startup. ' + locked)); });
+      child.once('exit', () => { finish(); reject(new Failure('PROFILE', undefined, 'Dedicated Chrome exited during startup. ' + locked)); });
       let tail = '';
       const listen = (data: Buffer) => {
         tail = (tail + data.toString()).slice(-4096);
@@ -90,7 +91,7 @@ export async function connectChrome(chrome: Chrome, headed: boolean, env: NodeJS
   const port = Number(new URL(browser.endpoint).port);
   try {
     const tab = await (await request(port, 'new?about:blank', 'PUT')).json() as { id: string };
-    if (!/^[a-f0-9]+$/i.test(tab.id)) throw new Error('Chrome did not create a command tab.');
+    if (!/^[a-f0-9]+$/i.test(tab.id)) throw new Failure('BROWSER', undefined, 'Chrome did not create a command tab.');
     return {
       endpoint: browser.endpoint,
       target: tab.id,
@@ -104,7 +105,7 @@ export async function connectChrome(chrome: Chrome, headed: boolean, env: NodeJS
             if (!targets.some(target => target.id === tab.id)) return;
             await delay(50);
           }
-          throw new Error('Chrome did not finish closing the command tab.');
+          throw new Failure('BROWSER', undefined, 'Chrome did not finish closing the command tab.');
         } else {
           await browser.stop();
         }
@@ -128,7 +129,7 @@ export async function manualChrome(chrome: Chrome, launch: typeof spawn, env: No
     child.once('error', reject);
     child.once('exit', code => {
       if (code === 0) resolve();
-      else reject(new Error('Chrome exited unexpectedly. Close any other dedicated Chrome instance and retry facebook-cli login.'));
+      else reject(new Failure('BROWSER', undefined, 'Chrome exited unexpectedly. Close any other dedicated Chrome instance and retry facebook-cli login.'));
     });
   }).finally(() => signal.removeEventListener('abort', stop));
 }

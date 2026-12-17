@@ -182,12 +182,12 @@ function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string
 }
 
 function assertDetailsSnapshot(value: unknown): ListingDetailsSnapshot {
-  if (!isRecord(value)) throw new Error('Marketplace listing evaluation returned a non-object result');
+  if (!isRecord(value)) throw new Failure('SCRAPE', undefined, 'Marketplace listing evaluation returned a non-object result');
   return value as ListingDetailsSnapshot;
 }
 
 function assertSearchSnapshots(value: unknown): SearchCardSnapshot[] {
-  if (!Array.isArray(value)) throw new Error('Marketplace search evaluation returned a non-array result');
+  if (!Array.isArray(value)) throw new Failure('SCRAPE', undefined, 'Marketplace search evaluation returned a non-array result');
   return value.filter(isRecord).map((snapshot) => ({
     href: stringOrEmpty(snapshot.href),
     text: stringOrEmpty(snapshot.text),
@@ -305,7 +305,7 @@ export class MarketplaceManager {
         choice.click();
         return true;
       })()`);
-      if (!clicked) throw new Error('Unsupported category. Use an exact visible Marketplace category label.');
+      if (!clicked) throw new Failure('CATEGORY', undefined, 'Unsupported category. Use an exact visible Marketplace category label.');
       // Facebook's category links omit active price bounds and sort order.
       if (typeof clicked === 'string') {
         await page.navigate(url + '&category_id=' + encodeURIComponent(clicked))
@@ -320,7 +320,7 @@ export class MarketplaceManager {
         return !!choice && (choice.matches('[aria-current="page"],[aria-checked="true"],[aria-selected="true"]')
           || (choice.pathname && choice.pathname === location.pathname));
       })()`);
-      if (!selected) throw new Error('Cannot verify category. Retry without --category.');
+      if (!selected) throw new Failure('CATEGORY', undefined, 'Cannot verify category. Retry without --category.');
     }
 
     if (options.location) await this.setLocationFilter(page, options.location, options.radius);
@@ -360,7 +360,7 @@ export class MarketplaceManager {
       if (matches.size >= limit) break;
       idle = seen.size === before ? idle + 1 : 0;
     }
-    if (!seen.size) throw new Error('Marketplace search layout did not contain recognizable cards');
+    if (!seen.size) throw new Failure('SCRAPE', undefined, 'Marketplace search layout did not contain recognizable cards');
     const rows = [...matches.values()];
     if (options.sort === 'cheapest') rows.sort((a,b) => (a.price ?? Infinity) - (b.price ?? Infinity));
     return rows.slice(0, limit);
@@ -435,7 +435,7 @@ export class MarketplaceManager {
       if (!applied) throw new Error('Marketplace location apply button not found');
       await this.browser.humanDelay(3000);
     } catch (error) {
-      throw new Error('Failed to set Marketplace location filter', { cause: error });
+      throw new Failure('LOCATION', error, 'Failed to set Marketplace location filter');
     }
   }
 

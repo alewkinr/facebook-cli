@@ -1,3 +1,4 @@
+import { Failure } from './lib/errors';
 import { spawnSync } from 'child_process';
 import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'fs';
 export const config = {
@@ -24,12 +25,12 @@ export function removeExtendedAcl(path: string, platform = process.platform): vo
 
   const result = spawnSync('/bin/chmod', ['-N', path], { encoding: 'utf-8' });
   if (result.error) {
-    throw new Error(`Failed to remove extended access controls from Facebook session storage: ${result.error.message}`);
+    throw new Failure('PROFILE', undefined, `Failed to remove extended access controls from Facebook session storage: ${result.error.message}`);
   }
 
   if (result.status !== 0) {
     const detail = result.stderr.trim();
-    throw new Error(
+    throw new Failure('PROFILE', undefined, 
       `Failed to remove extended access controls from Facebook session storage${detail ? `: ${detail}` : ''}`,
     );
   }
@@ -40,7 +41,7 @@ export function ensureSessionDir(
   platform = process.platform,
 ): string {
   if (platform === 'win32') {
-    throw new Error(
+    throw new Failure('PROFILE', undefined, 
       'Secure Facebook session storage is not supported on Windows; profile persistence is disabled',
     );
   }
@@ -50,11 +51,11 @@ export function ensureSessionDir(
   const resolvedSessionDir = realpathSync(sessionDir);
   const sessionDirStats = lstatSync(resolvedSessionDir);
   if (!sessionDirStats.isDirectory()) {
-    throw new Error('Facebook session storage must be a directory');
+    throw new Failure('PROFILE', undefined, 'Facebook session storage must be a directory');
   }
 
   if (typeof process.getuid === 'function' && sessionDirStats.uid !== process.getuid()) {
-    throw new Error('Facebook session storage must be owned by the current user');
+    throw new Failure('PROFILE', undefined, 'Facebook session storage must be owned by the current user');
   }
 
   removeExtendedAcl(resolvedSessionDir, platform);
@@ -63,7 +64,7 @@ export function ensureSessionDir(
     chmodSync(resolvedSessionDir, 0o700);
 
     if ((lstatSync(resolvedSessionDir).mode & 0o077) !== 0) {
-      throw new Error('Facebook session storage must not be accessible by other users');
+      throw new Failure('PROFILE', undefined, 'Facebook session storage must not be accessible by other users');
     }
   }
 

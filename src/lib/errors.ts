@@ -4,6 +4,7 @@ const guidance = {
   BROWSER: ['Chrome connection failed', 'Check Google Chrome installation and retry.'],
   NAVIGATION: ['Page navigation failed', 'Check connectivity and retry.'],
   SCRAPE: ['Marketplace layout unavailable', 'Check Marketplace access and update the CLI.'],
+  LOCATION: ['Marketplace location or radius could not be set', 'Check the --location spelling, retry with --headed, or omit --location.'],
   CATEGORY: ['Unsupported or unverified category', 'Use an exact visible category label or omit --category.'],
   SAVED: ['Invalid or missing saved search', 'Check facebook-cli saved list.'],
   QUERY: ['Missing search query', 'Pass --query, or run a saved search with search --run <name>.'],
@@ -14,22 +15,21 @@ const guidance = {
 } as const;
 
 export type Code = keyof typeof guidance;
+/**
+ * An error with an explicit exit category. Output always uses the code's guidance; `detail`
+ * only replaces the internal message (kept for --debug stacks and tests), never what users see.
+ */
 export class Failure extends Error {
-  constructor(readonly code: Code, cause?: unknown) {
-    super(guidance[code][0], { cause });
+  constructor(readonly code: Code, cause?: unknown, detail?: string) {
+    super(detail ?? guidance[code][0], { cause });
   }
 }
 
 export function classify(error: unknown, fallback: Code = 'INTERNAL'): Failure {
   if (error instanceof Failure) return error;
-  const message = error instanceof Error ? error.message : '';
-  if (/profile|locked/i.test(message)) return new Failure('PROFILE', error);
-  if (/verification|session expired|facebook-cli login/i.test(message)) return new Failure('AUTH', error);
-  if (/category/i.test(message)) return new Failure('CATEGORY', error);
-  if (/Minimum price cannot exceed/.test(message)) return new Failure('INPUT', error);
-  if (/Listing not found/.test(message)) return new Failure('MISSING', error);
-  if (/Marketplace|selector/.test(message)) return new Failure('SCRAPE', error);
-  if (/Chrome|agent-browser|browser/i.test(message)) return new Failure('BROWSER', error);
+  // Code in this repository throws Failure with an explicit code. Anything else comes from
+  // outside: the agent-browser process adapter, or the runtime itself.
+  if (error instanceof Error && error.name === 'AgentBrowserError') return new Failure('BROWSER', error);
   return new Failure(fallback, error);
 }
 

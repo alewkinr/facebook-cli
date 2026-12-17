@@ -1,3 +1,4 @@
+import { Failure } from './errors';
 import { interruption } from './interrupt';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -122,7 +123,7 @@ function readCommandField(value: unknown, field: string): unknown {
 
 export function validateSessionId(session: string): string {
   if (!SESSION_ID_PATTERN.test(session)) {
-    throw new Error(
+    throw new Failure('INTERNAL', undefined, 
       'agent-browser session must start with a letter or number and contain only letters, numbers, dots, underscores, or hyphens',
     );
   }
@@ -153,7 +154,7 @@ function findModuleRelativeFile(fileName: string, moduleUrl: string): string {
     if (parent === directory) break;
     directory = parent;
   }
-  throw new Error(`Unable to resolve ${fileName} relative to the adapter module`);
+  throw new Failure('BROWSER', undefined, `Unable to resolve ${fileName} relative to the adapter module`);
 }
 
 export function resolveAgentBrowserConfig(moduleUrl = import.meta.url): string {
@@ -522,6 +523,6 @@ export class AgentBrowserAdapter {
 
 export function readAgentBrowserConfig(path = resolveAgentBrowserConfig()): Record<string, unknown> {
   const value = readJsonFile(path);
-  if (!isObject(value)) throw new Error('agent-browser configuration must be a JSON object');
+  if (!isObject(value)) throw new Failure('BROWSER', undefined, 'agent-browser configuration must be a JSON object');
   return value;
 }

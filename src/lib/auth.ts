@@ -1,3 +1,4 @@
+import { Failure } from './errors';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
 
 const LOGIN_REQUIRED = 'Facebook session missing, expired or awaiting verification. Run facebook-cli login, complete verification and quit the dedicated Chrome instance.';
@@ -7,7 +8,7 @@ export async function assertNoLoginPrompt(page: BrowserPage, url = ''): Promise<
   if (/^\/(login|checkpoint|two_factor|security|recover|auth_platform|confirmemail|challenge)([/.]|$)/i.test(current.pathname)
     || current.hostname === 'accounts.google.com'
     || await page.getCount('input[name="pass"], form[action*="/login"], [role="dialog"] input[name="email"]')) {
-    throw new Error(LOGIN_REQUIRED);
+    throw new Failure('AUTH', undefined, LOGIN_REQUIRED);
   }
 }
 
@@ -23,7 +24,7 @@ export class AuthManager {
     await assertNoLoginPrompt(page, url);
     if (!/(^|\.)facebook\.com$/.test(new URL(url).hostname)
       || !await page.getCount('a[href*="/me/"], a[href*="/friends/"], [aria-label="Account"], [aria-label="Your profile"], [role="feed"], [data-pagelet="LeftRail"]')) {
-      throw new Error(LOGIN_REQUIRED);
+      throw new Failure('AUTH', undefined, LOGIN_REQUIRED);
     }
     this.browser.markAuthenticated();
   }

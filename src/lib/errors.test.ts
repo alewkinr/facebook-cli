@@ -1,14 +1,33 @@
 import { expect, test } from 'bun:test';
-import { classify, Failure } from './errors';
+import { EventEmitter } from 'node:events';
+import type { spawn } from 'node:child_process';
+import { classify, describeFailure, Failure } from './errors';
+import { AgentBrowserError } from './agent-browser';
+import { manualChrome } from './chrome-connection';
+import { ensureSessionDir } from '../config';
 
-test('failure categories retain causes', () => {
-  for (const [message,code] of [['locked profile','PROFILE'],['verification','AUTH'],['selector','SCRAPE']] as const) {
-    const cause = new Error(message);
-    expect(classify(cause).code).toBe(code);
-    expect(classify(cause).cause).toBe(cause);
-  }
+test('classification uses explicit codes, never message wording', () => {
   const failure = new Failure('NAVIGATION', new Error('timeout'));
   expect(classify(failure)).toBe(failure);
+  // Wording that used to steer the regexes no longer changes the code.
+  for (const message of ['locked profile','verification','selector','Marketplace','Listing not found']) {
+    const cause = new Error(message);
+    expect(classify(cause).code).toBe('INTERNAL');
+    expect(classify(cause,'NAVIGATION').code).toBe('NAVIGATION');
+    expect(classify(cause).cause).toBe(cause);
+  }
+  expect(classify(new AgentBrowserError('agent-browser batch failed')).code).toBe('BROWSER');
+  const detailed = new Failure('PROFILE', undefined, 'Facebook CLI profile is locked.');
+  expect(detailed.message).toBe('Facebook CLI profile is locked.');
+  expect(describeFailure(detailed).message).toBe('Dedicated Chrome profile unavailable');
+});
+
+test('origins that regexes used to misclassify carry their own codes', async () => {
+  const exited = Object.assign(new EventEmitter(), { kill: () => true });
+  const pending = manualChrome({executable:'x',profile:'y'}, (() => exited) as unknown as typeof spawn, {}, new AbortController().signal);
+  exited.emit('exit', 1);
+  await expect(pending).rejects.toMatchObject({ code: 'BROWSER' });
+  expect(() => ensureSessionDir('/tmp/x', 'win32')).toThrow(expect.objectContaining({ code: 'PROFILE' }));
 });
 
 import { renderFailure } from './errors';

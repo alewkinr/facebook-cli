@@ -1,3 +1,4 @@
+import { Failure } from './errors';
 import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +14,7 @@ export function installedChrome(): string {
     accessSync(path, constants.X_OK);
     return path;
   }
-  throw new Error('Install regular Google Chrome in its standard location and retry.');
+  throw new Failure('BROWSER', undefined, 'Install regular Google Chrome in its standard location and retry.');
 }
 
 function profilePaths(home: string, executable: string, allowLocked: boolean) {
@@ -22,11 +23,11 @@ function profilePaths(home: string, executable: string, allowLocked: boolean) {
   // Chrome lock files can be dangling symlinks, so existsSync would miss them.
   for (const path of [root, profile, join(profile, 'Default')]) {
     if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw new Error('Refusing a symbolic link in the dedicated facebook-cli Chrome profile.');
+      throw new Failure('PROFILE', undefined, 'Refusing a symbolic link in the dedicated facebook-cli Chrome profile.');
     }
   }
   if (!allowLocked && profileInUse(profile)) {
-    throw new Error('Facebook CLI profile is locked. Quit the dedicated Chrome instance and finish other facebook-cli commands before retrying.');
+    throw new Failure('PROFILE', undefined, 'Facebook CLI profile is locked. Quit the dedicated Chrome instance and finish other facebook-cli commands before retrying.');
   }
   ensureSessionDir(root);
   ensureSessionDir(profile);
