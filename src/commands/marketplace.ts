@@ -184,7 +184,7 @@ export const searchCommand = defineCommand({
     }),
     'track-prices': option(z.boolean().default(false), {description:'Record dated prices and report changes'}),
     debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
-    headed: option(z.coerce.boolean().default(false), {
+    headed: option(z.boolean().default(false), {
       description: 'Show browser window (headed mode)',
     }),
   },
@@ -213,7 +213,7 @@ export const listingCommand = defineCommand({
     }),
     'track-prices': option(z.boolean().default(false), {description:'Record dated prices and report changes'}),
     debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
-    headed: option(z.coerce.boolean().default(false), {
+    headed: option(z.boolean().default(false), {
       description: 'Show browser window (headed mode)',
     }),
   },
