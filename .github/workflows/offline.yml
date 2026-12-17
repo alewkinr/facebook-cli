@@ -16,6 +16,9 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      # Bunli pulls in a Bun peer whose untrusted installer leaves a placeholder.
+      - name: Use setup-bun for nested package scripts
+        run: ln -sf "$(command -v bun)" node_modules/.bin/bun
       - run: bun run browser:install
       - run: bun test --no-env-file
       - run: bun run typecheck
