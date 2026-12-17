@@ -13,3 +13,15 @@ test('diagnostic failures skip dependent checks and hide private values',async (
     expect(closed).toBe(true);
   }
 });
+
+test('a coverage report is passed through and a warning does not fail the run', async () => {
+  const ok = () => true;
+  const coverage = { cards: 10, title: 0.2, price: 1, location: 0.9, image: 1 };
+  const rows = await diagnose({chrome:ok,profile:ok,connection:ok,signIn:ok,
+    marketplace:() => ({coverage, warning:'Few cards with title; Marketplace layout may have changed.'})},async()=>{});
+  expect(rows.at(-1)).toEqual({stage:'marketplace',status:'warning',coverage,
+    warning:'Few cards with title; Marketplace layout may have changed.'});
+  expect(rows.some(row => row.status === 'failed')).toBe(false);
+  const healthy = await diagnose({chrome:ok,profile:ok,connection:ok,signIn:ok,marketplace:() => ({coverage})},async()=>{});
+  expect(healthy.at(-1)).toEqual({stage:'marketplace',status:'ok',coverage});
+});

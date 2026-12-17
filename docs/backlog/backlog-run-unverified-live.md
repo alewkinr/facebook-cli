@@ -26,6 +26,8 @@ Also check these later changes, which are verified only offline:
   A signed-out profile must fail with AUTH rather than return public results. Watch whether
   skipping the home page raises more verification prompts.
 - `--new-only` scrolls past seen listings up to `SCAN_BUDGET` × limit cards.
+- `doctor` reports card field coverage on the Marketplace page. Record the real numbers and
+  check that the 50% warning threshold (`COVERAGE_WARNING`) sits well below them.
 - `listing` presses a "See more" control to expand long descriptions (`EXPAND_DESCRIPTION_EXPRESSION`).
   Capture a long-description page: check that the control is a `role="button"` matching the guard,
   that the full text appears, and that no other control is pressed.

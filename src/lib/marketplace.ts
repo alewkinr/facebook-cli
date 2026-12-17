@@ -288,6 +288,37 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   };
 })()`;
 
+export interface CardCoverage {
+  cards: number;
+  /** Share of cards, 0 to 1, from which each field was read. */
+  title: number;
+  price: number;
+  location: number;
+  image: number;
+}
+
+/**
+ * Reads the listing cards on the current page with the search scraper and reports how many
+ * fields it recovered. A sharp drop means Marketplace changed its layout.
+ */
+export async function cardCoverage(page: BrowserPage, now = new Date()): Promise<CardCoverage> {
+  const cards = new Map<string, Listing>();
+  for (const snapshot of assertSearchSnapshots(await page.evaluate(SEARCH_SNAPSHOT_EXPRESSION))) {
+    const card = normalizeSearchCard(snapshot, now);
+    if (card && !cards.has(card.id)) cards.set(card.id, card);
+  }
+  const rows = [...cards.values()];
+  const share = (has: (row: Listing) => boolean) =>
+    rows.length ? Math.round(rows.filter(has).length / rows.length * 100) / 100 : 0;
+  return {
+    cards: rows.length,
+    title: share(row => row.title !== null),
+    price: share(row => row.price !== null),
+    location: share(row => row.location !== null),
+    image: share(row => row.images.length > 0),
+  };
+}
+
 /** With exclude, how many times the limit of matching cards to scan before giving up. */
 export const SCAN_BUDGET = 5;
 

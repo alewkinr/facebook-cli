@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { AgentBrowserAdapter } from './agent-browser';
-import { marketplaceManager, MarketplaceManager, SCAN_BUDGET } from './marketplace';
+import { cardCoverage, marketplaceManager, MarketplaceManager, SCAN_BUDGET } from './marketplace';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
 import { authManager, type AuthManager } from './auth';
 import { config } from '../config';
@@ -722,4 +722,16 @@ test('a seller without a profile ID keeps its name with a null id', async () => 
   try {
     expect((await new MarketplaceManager().getListing('6'))?.seller).toEqual({ id: null, name: 'Sam' });
   } finally { restore(); }
+});
+
+test('card coverage reports the share of cards with each field', async () => {
+  const page = new FakeMarketplacePage([
+    { href: '/marketplace/item/1', text: '$10 Lamp Oakland, CA', imgSrc: 'https://scontent.fbcdn.net/1.jpg' },
+    { href: '/marketplace/item/2', text: 'Lamp' },
+    { href: '/marketplace/item/1', text: '$10 Lamp Oakland, CA' },
+    { href: '/marketplace/item/3', text: '$5' },
+    { href: '/marketplace/item/4', text: '$7 Chair Berkeley, CA' },
+  ]);
+  expect(await cardCoverage(pageAsBrowserPage(page))).toEqual({ cards: 4, title: 0.5, price: 0.75, location: 0.5, image: 0.25 });
+  expect(await cardCoverage(pageAsBrowserPage(new FakeMarketplacePage([])))).toEqual({ cards: 0, title: 0, price: 0, location: 0, image: 0 });
 });

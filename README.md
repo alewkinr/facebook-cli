@@ -169,8 +169,19 @@ facebook-cli doctor
 ```
 
 Checks, in order, the Chrome install, the profile, the browser connection, sign-in and
-Marketplace access. It prints `{"results": [...]}` with one `ok`, `failed` or `skipped`
-entry per stage and exits 1 on failure. Stages after a failure are skipped.
+Marketplace access. It prints `{"results": [...]}` with one `ok`, `warning`, `failed` or
+`skipped` entry per stage and exits 1 on failure. Stages after a failure are skipped.
+
+The Marketplace stage also reads the listing cards on that page, with no extra requests, and
+reports which share carried each field:
+
+```json
+{"stage":"marketplace","status":"ok","coverage":{"cards":24,"title":0.96,"price":1,"location":0.92,"image":1}}
+```
+
+If fewer than half the cards have a title or a price, the stage reports `warning`: Marketplace
+has probably changed its layout and results will be incomplete. A warning still exits 0. Run
+`doctor` on a schedule if you want early notice.
 
 ## Output
 
