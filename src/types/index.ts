@@ -4,7 +4,8 @@ export interface Listing {
   price: number | null;
   observedAt?: string;
   priceChange?: { previous:number; since:string; delta:number; dropped:boolean };
-  currency: string;
+  /** ISO 4217 code, or null when the page shows no recognisable currency. */
+  currency: string | null;
   location: string;
   description?: string;
   images: string[];

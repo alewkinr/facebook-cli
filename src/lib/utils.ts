@@ -13,6 +13,12 @@ export function formatDate(date: Date): string {
   return date.toISOString();
 }
 
+function formatPrice(price: number | null, currency: string | null): string {
+  if (price === null) return 'Unknown';
+  if (price === 0) return 'Free';
+  return (currency === 'USD' ? '$' : '') + price + (currency ? ' ' + currency : '');
+}
+
 export function toMarkdownListings(listings: any[]): string {
   if (listings.length === 0) {
     return '# Facebook Marketplace Search\n\nNo listings found.\n';
@@ -24,10 +30,10 @@ export function toMarkdownListings(listings: any[]): string {
     markdown += `## ${index + 1}. ${listing.title}\n`;
     if (listing.priceChange) {
       const {dropped,delta,previous,since} = listing.priceChange;
-      markdown += `- **Price ${dropped ? 'drop' : 'change'}:** ${delta} ${listing.currency} (from ${previous} on ${since})\n`;
+      markdown += `- **Price ${dropped ? 'drop' : 'change'}:** ${delta}${listing.currency ? ' ' + listing.currency : ''} (from ${previous} on ${since})\n`;
     }
     markdown += `- **ID:** ${listing.id}\n`;
-    markdown += `- **Price:** ${listing.price === null ? "Unknown" : (listing.currency === "USD" ? "$" : "") + listing.price + " " + listing.currency}\n`;
+    markdown += `- **Price:** ${formatPrice(listing.price, listing.currency)}\n`;
     markdown += `- **Location:** ${listing.location}\n`;
     markdown += `- **Seller:** ${listing.seller?.name || 'Unknown'}\n`;
     markdown += `- **URL:** ${listing.url}\n`;

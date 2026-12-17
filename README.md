@@ -186,7 +186,8 @@ Know the current limits of the data:
 - `scrapedAt` is when the CLI read the listing. When it was posted is not scraped yet.
 - Missing values appear as `null` (`title`, `price`) or as placeholder strings such as
   `Unknown Location` and `Unknown Seller`.
-- Currency is detected only from `$` and `€` and defaults to EUR.
+- `currency` is an ISO code read from the price symbol or code (`£`, `CA$`, `zł`, `CHF`, …) and
+  `null` when the price shows none. A bare `$` is reported as USD, even for other dollar currencies.
 
 `--format markdown` renders the same data for reading:
 

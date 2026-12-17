@@ -18,6 +18,33 @@ const EMPTY_RESULTS_EXPRESSION = `(() => {
 
 type PageClock = () => Date;
 
+// Longest markers first so "CA$" wins over "$". A bare "$" is read as USD, which is a guess
+// outside the US: Marketplace shows local dollars without a country prefix.
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  'US$': 'USD', 'CA$': 'CAD', 'C$': 'CAD', 'AU$': 'AUD', 'A$': 'AUD', 'NZ$': 'NZD', 'MX$': 'MXN',
+  'HK$': 'HKD', 'S$': 'SGD', 'R$': 'BRL', '$': 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR',
+  '₩': 'KRW', '₺': 'TRY', '₪': 'ILS', '₱': 'PHP', '₫': 'VND', '฿': 'THB', '₦': 'NGN', '₴': 'UAH',
+  'zł': 'PLN', 'Kč': 'CZK', 'Ft': 'HUF',
+};
+const CURRENCY_CODES = [
+  'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'MXN', 'HKD', 'SGD', 'BRL', 'JPY', 'INR', 'KRW', 'TRY',
+  'ILS', 'PHP', 'VND', 'THB', 'NGN', 'UAH', 'PLN', 'CZK', 'HUF', 'CHF', 'SEK', 'NOK', 'DKK', 'RON',
+  'BGN', 'ZAR', 'ARS', 'CLP', 'COP', 'PEN',
+];
+const CURRENCY_MARKER_SOURCE = [...Object.keys(CURRENCY_SYMBOLS), ...CURRENCY_CODES]
+  .sort((a, b) => b.length - a.length)
+  .map((marker) => marker.replace(/[$.*+?^(){}|[\]\\]/g, '\\$&'))
+  .join('|');
+// Groups: 1 prefix marker, 2 amount, 3 amount, 4 suffix marker. Shared with the in-page detail script.
+const PRICE_SOURCE = `(?:(${CURRENCY_MARKER_SOURCE})\\s*(\\d[\\d\\s.,]*)|(\\d[\\d\\s.,]*?)\\s*(${CURRENCY_MARKER_SOURCE}))`;
+const PRICE_PATTERN = new RegExp(PRICE_SOURCE);
+const LEADING_PRICE_PATTERN = new RegExp(`^\\s*${PRICE_SOURCE}\\s*`);
+
+function currencyFor(marker: string | undefined): string | null {
+  if (!marker) return null;
+  return CURRENCY_SYMBOLS[marker] ?? (CURRENCY_CODES.includes(marker) ? marker : null);
+}
+
 interface SearchCardSnapshot {
   href: string;
   text: string;
@@ -43,12 +70,11 @@ function stringOrEmpty(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function parsePrice(text: string): { amount: number | null; currency: 'EUR' | 'USD' } {
+function parsePrice(text: string): { amount: number | null; currency: string | null } {
   const normalizedText = text.replaceAll('â‚¬', '€');
-  const match = normalizedText.match(/(?:([$€])\s*([\d\s.,]+)|([\d\s.,]+)\s*(€|EUR|USD|\$))/i);
+  const match = normalizedText.match(PRICE_PATTERN);
   const raw = match?.[2] ?? match?.[3] ?? text.match(/^\s*[\d\s.,]+\s*$/)?.[0];
-  const currencyMarker = match?.[1] ?? match?.[4] ?? 'EUR';
-  const currency = /\$|USD/i.test(currencyMarker) ? 'USD' : 'EUR';
+  const currency = currencyFor(match?.[1] ?? match?.[4]);
   if (!raw?.match(/\d/)) return { amount: /^\s*(free|gratuit)(?:\s|$)/i.test(text) ? 0 : null, currency };
 
   const compact = raw.replace(/[\s\u00a0]/g, '');
@@ -92,7 +118,7 @@ function parseTitleAndLocation(
   location = locationMatch[1].trim();
   const beforeLocation = text.slice(0, text.indexOf(location)).trim();
   const title = beforeLocation
-    .replace(/^(?:[$€]\s*)?[\d\s.,]+\s*(?:€|EUR|USD|\$)\s*/i, '')
+    .replace(LEADING_PRICE_PATTERN, '')
     .trim();
   return { title: title || null, location };
 }
@@ -131,14 +157,14 @@ function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string
     .map((image) => image.trim())
     .slice(0, 5);
   const parsedPrice = typeof value.price === 'number'
-    ? { amount: value.price, currency: stringOrEmpty(value.currency) || 'EUR' }
+    ? { amount: value.price, currency: null }
     : parsePrice(stringOrEmpty(value.price));
 
   return {
     id,
     title: stringOrEmpty(value.title) || 'Unknown Item',
     price: parsedPrice.amount !== null && Number.isFinite(parsedPrice.amount) && parsedPrice.amount >= 0 ? parsedPrice.amount : null,
-    currency: stringOrEmpty(value.currency) || parsedPrice.currency,
+    currency: parsedPrice.currency ?? (stringOrEmpty(value.currency) || null),
     location: stringOrEmpty(value.location) || 'Unknown Location',
     description: stringOrEmpty(value.description) || undefined,
     images,
@@ -196,10 +222,11 @@ const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(
 })))()`;
 
 const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
+  const pricePattern = new RegExp(${JSON.stringify(PRICE_SOURCE)});
   const main = document.querySelector('[role="main"]') || document.body;
   const title = main.querySelector('h1, [role=heading][aria-level="1"]')?.textContent?.trim() || 'Unknown Item';
   const bodyText = document.body.textContent || '';
-  const priceMatch = bodyText.match(/(?:[$€]\\s*[\\d\\s.,]+|[\\d\\s.,]+\\s*(?:€|EUR|USD|\\$))/i);
+  const priceMatch = bodyText.match(pricePattern);
   const priceText = priceMatch?.[0] || Array.from(main.querySelectorAll('span')).find(el => /^(free|gratuit)$/i.test(el.textContent.trim()))?.textContent || '';
   const description = Array.from(main.querySelectorAll('div')).find((element) => {
     const text = (element.textContent || '').trim();
@@ -213,7 +240,6 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   return {
     title,
     price: priceText,
-    currency: /(?:USD|\\$)/i.test(priceText) ? 'USD' : 'EUR',
     location: locationLink || 'Unknown Location',
     description,
     images: Array.from(main.querySelectorAll('img')).map((image) => image.getAttribute('src') || '').filter((src) => src.includes('fbcdn.net')).slice(0, 5),

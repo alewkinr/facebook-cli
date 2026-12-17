@@ -539,6 +539,17 @@ describe('MarketplaceManager live coverage', () => {
   }, 120000);
 });
 
+test('currencies come from symbols or ISO codes and stay null when absent', async () => {
+  const cards = ['£45 Lamp London, UK', 'CA$80 Chair Toronto, ON', '1 200 zł Sofa Krakow, MA', '90 CHF Bike Bern, BE', '300'];
+  const page = new FakeMarketplacePage(cards.map((text,i) => ({text, href: '/marketplace/item/'+i})));
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const rows = await new MarketplaceManager().search({query:'desk'});
+    expect(rows.map(r => [r.price, r.currency])).toEqual([[45,'GBP'],[80,'CAD'],[1200,'PLN'],[90,'CHF'],[300,null]]);
+    expect(toMarkdownListings(rows.slice(4))).toContain('**Price:** 300\n');
+  } finally { restore(); }
+});
+
 test('unknown price stays null and explicit Free stays zero', async () => {
   const page = new FakeMarketplacePage(['Desk','Free Chair'].map((text,i) => ({text, href: '/marketplace/item/'+i})));
   const restore = stubManagers(pageAsBrowserPage(page));
@@ -547,6 +558,7 @@ test('unknown price stays null and explicit Free stays zero', async () => {
     const rows = await manager.search({query:'desk'});
     expect(JSON.parse(JSON.stringify(rows)).map((r: Listing) => r.price)).toEqual([null,0]);
     expect(toMarkdownListings(rows)).toContain('**Price:** Unknown');
+    expect(toMarkdownListings(rows)).toContain('**Price:** Free');
     expect(await manager.search({query:'desk',maxPrice:0})).toHaveLength(1);
   } finally { restore(); }
 });
