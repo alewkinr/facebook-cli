@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { lstatSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromeProfileArgs, profileInUse } from './chrome';
 
 type Chrome = { executable: string; profile: string };
@@ -96,6 +97,14 @@ export async function connectChrome(chrome: Chrome, headed: boolean, env: NodeJS
       async close() {
         if (lock) {
           await request(port, 'close/' + tab.id).then(r => r.text());
+          // Chrome acknowledges the request before the target disappears on Linux.
+          const deadline = Date.now() + 3000;
+          while (Date.now() < deadline) {
+            const targets = await (await request(port, 'list')).json() as { id: string }[];
+            if (!targets.some(target => target.id === tab.id)) return;
+            await delay(50);
+          }
+          throw new Error('Chrome did not finish closing the command tab.');
         } else {
           await browser.stop();
         }
