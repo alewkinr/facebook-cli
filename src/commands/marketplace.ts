@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
 import { toMarkdownListings, toMarkdownResults, type ListingResult } from '../lib/utils';
-import { describeFailure, Failure, reportFailure } from '../lib/errors';
+import { classify, describeFailure, Failure, reportFailure, type Code } from '../lib/errors';
 import { filterOptions, formatOption } from './filters';
 
 export interface SearchCommandFlags {
@@ -42,7 +42,7 @@ export async function runSearchCommand(
   marketplace: MarketplaceCommands = marketplaceManager,
   browser: BrowserCommands = browserManager,
   state = new LocalState(),
-): Promise<void> {
+): Promise<Code | undefined> {
   let closed = false;
   try {
     const filters = state.resolve(flags.run,flags);
@@ -71,11 +71,29 @@ export async function runSearchCommand(
       console.log(JSON.stringify({ listings }, null, 2));
     }
     pending?.commit();
+    return undefined;
   } catch (error) {
     reportFailure(error, flags.debug, flags.format === 'json');
+    return classify(error).code;
   } finally {
     if (!closed) await browser.close();
   }
+}
+
+/** Failures a later poll can recover from. Anything else needs the user and ends a watch. */
+const TRANSIENT = new Set<Code>(['NAVIGATION', 'BROWSER', 'SCRAPE']);
+
+/** Decides after each poll whether a watch goes on: true after success or a tolerated failure. */
+export function watchPolicy(maxFailures: number) {
+  let failures = 0;
+  return (code: Code | undefined): boolean => {
+    if (!code) {
+      failures = 0;
+      return true;
+    }
+    failures += 1;
+    return TRANSIENT.has(code) && failures < maxFailures;
+  };
 }
 
 const ITEM_URL = /^(?:https?:\/\/)?(?:[\w-]+\.)*facebook\.com\/marketplace\/item\/(\d+)(?:[/?#].*)?$/i;
@@ -150,6 +168,7 @@ export const searchCommand = defineCommand({
   description: 'Search Facebook Marketplace listings',
   options: {
     watch: option(z.coerce.number().int().positive().max(2147483).optional(), {description:'Repeat search after this many seconds'}),
+    'max-failures': option(z.coerce.number().int().positive().default(3), {description:'With --watch, stop after this many network or page failures in a row'}),
     'new-only': option(z.boolean().default(false), {description:'Only show unseen IDs'}),
     'reset-seen': option(z.boolean().default(false), {description:'Restart tracking for these filters'}),
     run: option(z.string().min(1).optional(), {description:'Run a saved search, overriding any filters given'}),
@@ -162,10 +181,19 @@ export const searchCommand = defineCommand({
     }),
   },
   handler: async ({ flags }) => {
-    if (!flags.watch) return runSearchCommand(flags);
-    await watch(async first => {
-      await runSearchCommand({...flags,'new-only':true,'reset-seen':first && flags['reset-seen']});
-      return !process.exitCode;
+    if (!flags.watch) {
+      await runSearchCommand(flags);
+      return;
+    }
+    const keepWatching = watchPolicy(flags['max-failures']);
+    let resetPending = flags['reset-seen'];
+    await watch(async () => {
+      const code = await runSearchCommand({...flags,'new-only':true,'reset-seen':resetPending});
+      if (!code) resetPending = false;
+      const goOn = keepWatching(code);
+      // A tolerated failure was reported already; it must not decide the final exit status.
+      if (code && goOn) process.exitCode = 0;
+      return goOn;
     },flags.watch);
   },
 });

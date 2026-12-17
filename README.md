@@ -147,8 +147,12 @@ facebook-cli search --run desks --watch 300
 
 Runs immediately with unseen tracking, then waits 300 seconds after each completed poll.
 Each poll prints one result document. `--reset-seen` applies to the first poll only.
-Ctrl-C interrupts the wait or stops at an operation boundary. Any failure, including a
-verification prompt, ends the watch.
+Ctrl-C interrupts the wait or stops at an operation boundary.
+
+A network, browser or page failure (`NAVIGATION`, `BROWSER`, `SCRAPE`) is reported and the
+watch tries again after the usual wait. After `--max-failures` such failures in a row (default
+3) it stops and exits 1. Any other failure, including a verification prompt (`AUTH`), ends the
+watch at once.
 
 ### Price tracking
 

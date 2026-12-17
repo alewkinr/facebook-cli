@@ -22,6 +22,7 @@
 - `FACEBOOK_CLI_CHROME` selects another Chromium-based browser or a custom Chrome install instead of stock Google Chrome.
 - `listing` expands a description collapsed behind "See more" before reading it.
 - `doctor` reports the share of Marketplace cards with a title, price, location and image, and warns when title or price coverage drops below half, a sign of layout drift.
+- `--watch` keeps polling through network, browser and page failures, stopping after `--max-failures` in a row (default 3). Verification prompts and other failures still end it at once.
 - Markdown output formats prices with currency symbols (`€300`, `CA$80`), titles missing listings "Untitled listing", heads `listing` output "Facebook Marketplace Listing" with the full description, and renders batch `listing` results as one numbered document with errors inline.
 - English Facebook is the supported UI language. Card titles split on " in " as well as " dans ", at the last occurrence, and `--radius` picks the nearest option whether Marketplace labels it in miles or kilometers.
 

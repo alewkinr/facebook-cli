@@ -28,7 +28,7 @@ facebook-cli search --query <query> [options]
   --format          Output format: json | markdown (default: json)
   --track-prices    Record prices and report changes
   --run <name>      Run a saved search; other filters override it
-  --new-only, --reset-seen, --watch <seconds>
+  --new-only, --reset-seen, --watch <seconds>, --max-failures <n>
 
 facebook-cli saved list|show <name>|add <name> [filters]|remove <name>
 

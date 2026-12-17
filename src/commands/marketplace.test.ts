@@ -5,8 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalState } from '../lib/state';
+import { Failure } from '../lib/errors';
 import {
   parseListingIds,
+  watchPolicy,
   runListingCommand,
   runSearchCommand,
   type ListingCommandFlags,
@@ -228,4 +230,25 @@ test('--new-only excludes seen IDs from the limit and still refreshes them',asyn
     await runSearchCommand({...flags,'reset-seen':true},marketplace,deps.browser,state);
     expect(calls[2]!.exclude).toBeUndefined();
   } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
+test('watch tolerates transient failures in a row up to the limit and stops at once on others', () => {
+  const keep = watchPolicy(3);
+  expect(keep('NAVIGATION')).toBe(true);
+  expect(keep('BROWSER')).toBe(true);
+  expect(keep(undefined)).toBe(true); // success resets the count
+  expect(keep('SCRAPE')).toBe(true);
+  expect(keep('SCRAPE')).toBe(true);
+  expect(keep('SCRAPE')).toBe(false); // third in a row
+  for (const code of ['AUTH','PROFILE','USAGE','LOCATION','CATEGORY','INPUT'] as const) {
+    expect(watchPolicy(3)(code)).toBe(false);
+  }
+  expect(watchPolicy(1)('NAVIGATION')).toBe(false);
+});
+
+test('search reports its failure code to the caller', async () => {
+  const deps = commandDependencies({ search: async () => { throw new Failure('NAVIGATION'); } });
+  expect(await runSearchCommand(searchFlags, deps.marketplace, deps.browser)).toBe('NAVIGATION');
+  const ok = commandDependencies();
+  expect(await runSearchCommand(searchFlags, ok.marketplace, ok.browser)).toBeUndefined();
 });
