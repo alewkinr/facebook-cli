@@ -154,6 +154,25 @@ watch tries again after the usual wait. After `--max-failures` such failures in 
 3) it stops and exits 1. Any other failure, including a verification prompt (`AUTH`), ends the
 watch at once.
 
+A watch only writes to stdout. To get a desktop alert for each new listing, pipe it through
+`jq`, which reads one JSON document per poll. Errors go to stderr and never reach the pipe.
+
+```bash
+# macOS
+facebook-cli search --run desks --watch 300 \
+  | jq --unbuffered -r '.listings[] | "\(.title // "Untitled") — \(.price // "?") \(.currency // "")"' \
+  | while read -r line; do
+      osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "Marketplace"' -e 'end run' "$line"
+    done
+
+# Linux
+facebook-cli search --run desks --watch 300 \
+  | jq --unbuffered -r '.listings[] | "\(.title // "Untitled") — \(.price // "?") \(.currency // "")"' \
+  | while read -r line; do notify-send Marketplace "$line"; done
+```
+
+Passing the text as an argument keeps quotes in titles from breaking the alert.
+
 ### Price tracking
 
 Add `--track-prices` to `search` or `listing` to record known prices in
