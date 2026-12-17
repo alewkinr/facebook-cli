@@ -27,8 +27,10 @@ facebook-cli search --query <query> [options]
   --limit           Maximum results (default: 20)
   --format          Output format: json | markdown (default: json)
   --track-prices    Record prices and report changes
-  --save <name> | --run <name> | --list-saved | --remove-saved <name>
+  --run <name>      Run a saved search; other filters override it
   --new-only, --reset-seen, --watch <seconds>
+
+facebook-cli saved list|show <name>|add <name> [filters]|remove <name>
 
 facebook-cli listing --id <id>[,<id>...]
   --format          Output format: json | markdown
@@ -86,6 +88,8 @@ src/
     login.ts              # Manual Chrome sign-in and session check
     doctor.ts             # Staged access diagnostics
     marketplace.ts        # search and listing commands
+    saved.ts              # saved list/show/add/remove
+    filters.ts            # Filter options shared by search and saved add
   lib/
     agent-browser.ts      # agent-browser process adapter
     browser.ts            # Browser session manager

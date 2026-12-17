@@ -14,6 +14,15 @@ const filters = z.object({
 });
 export type Filters = z.infer<typeof filters>;
 
+function validate(input:Partial<Filters>): Filters {
+  if (!input.query) throw new Failure('QUERY');
+  const result = filters.safeParse(input);
+  if (!result.success) throw new Failure('USAGE');
+  const {'min-price':min,'max-price':max} = result.data;
+  if (min !== undefined && max !== undefined && min > max) throw new Failure('INPUT');
+  return result.data;
+}
+
 export class LocalState {
   constructor(private root = join(homedir(),'.facebook-cli')) {}
 
@@ -60,25 +69,35 @@ export class LocalState {
     return { listings, commit: () => this.write('seen',{...data,[key]:[...ids]}) };
   }
 
-  saved(name?:string, change?:Filters|null) {
-    const data = this.read('searches',z.record(z.string(),filters));
-    if (name !== undefined) {
-      if (!name.trim() || name in Object.prototype) throw new Failure('SAVED');
-      if (change === null) {
-        if (!Object.hasOwn(data,name)) throw new Failure('SAVED');
-        delete data[name];
-      } else if (change) data[name] = filters.parse(change);
-      this.write('searches',data);
-    }
-    return data;
+  list(): Record<string, Filters> {
+    return this.read('searches',z.record(z.string(),filters));
   }
 
-  resolve(name:string|undefined, overrides:Partial<Filters>) {
-    const base = name ? this.saved()[name] : undefined;
-    if (name && (!base || typeof base !== 'object')) throw new Failure('SAVED');
+  get(name:string): Filters {
+    const data = this.list();
+    if (!Object.hasOwn(data,name)) throw new Failure('SAVED');
+    return data[name]!;
+  }
+
+  put(name:string, input:Partial<Filters>): Filters {
+    if (!name.trim() || name in Object.prototype) throw new Failure('SAVED');
+    const data = this.list();
+    data[name] = validate(input);
+    this.write('searches',data);
+    return data[name];
+  }
+
+  remove(name:string): void {
+    const data = this.list();
+    if (!Object.hasOwn(data,name)) throw new Failure('SAVED');
+    delete data[name];
+    this.write('searches',data);
+  }
+
+  /** Saved filters for name, if any, with defined overrides applied for this run only. */
+  resolve(name:string|undefined, overrides:Partial<Filters>): Filters {
+    const base = name ? this.get(name) : undefined;
     const defined = Object.fromEntries(Object.entries(overrides).filter(([,v])=>v!==undefined));
-    const result = filters.safeParse({...base,...defined});
-    if (!result.success) throw new Failure('USAGE');
-    return result.data;
+    return validate({...base,...defined});
   }
 }

@@ -4,6 +4,7 @@ import metadata from "../package.json";
 import { createCLI } from '@bunli/core';
 import { searchCommand, listingCommand } from './commands/marketplace';
 import { loginCommand } from './commands/login';
+import { savedCommand } from './commands/saved';
 import { describeFailure, Failure, reportFailure } from './lib/errors';
 
 import { listenForInterrupts, interruption } from './lib/interrupt';
@@ -19,6 +20,7 @@ async function main() {
   cli.command(doctorCommand);
   cli.command(searchCommand);
   cli.command(listingCommand);
+  cli.command(savedCommand);
 
   // Bunli prints validation errors and exits directly before dispatch.
   const stderr = console.error;

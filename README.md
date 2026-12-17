@@ -104,17 +104,19 @@ and print `{"results": [...]}` in input order, where each entry has `id` and eit
 `listing` or `error`. A partial failure exits 1. A verification prompt stops further
 requests. `--format`, `--track-prices`, `--headed` and `--debug` work as for `search`.
 
-### Saved searches
+### saved
 
 ```bash
-facebook-cli search --save desks --query desk --max-price 150 --limit 5
-facebook-cli search --list-saved
+facebook-cli saved add desks --query desk --max-price 150 --limit 5
+facebook-cli saved list [--format markdown]
+facebook-cli saved show desks
+facebook-cli saved remove desks
 facebook-cli search --run desks --limit 10
-facebook-cli search --remove-saved desks
 ```
 
-`--save` stores validated filters without opening Chrome and replaces an existing name.
-Options passed with `--run` override the saved filters for that run only.
+`saved add` takes the same filters as `search`, validates them without opening Chrome and
+replaces an existing name. `search --run <name>` runs a saved search; filters passed with it
+override the saved ones for that run only.
 
 ### Unseen results
 
@@ -215,7 +217,7 @@ Failures exit 1 and print one message with recovery advice to stderr. With
 {"error":{"code":"AUTH","message":"Facebook sign-in or verification required","recovery":"Run facebook-cli login and quit dedicated Chrome after signing in."}}
 ```
 
-Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `CATEGORY`, `SAVED`,
+Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `CATEGORY`, `SAVED`, `QUERY`,
 `USAGE`, `INPUT`, `MISSING`, `INTERNAL`. `--debug` adds sanitized source coordinates,
 never exception text, URLs or local paths. Ctrl-C exits 130.
 
@@ -276,6 +278,8 @@ src/
     login.ts              # Manual Chrome sign-in and session check
     doctor.ts             # Staged access diagnostics
     marketplace.ts        # search and listing commands
+    saved.ts              # saved list/show/add/remove
+    filters.ts            # Filter options shared by search and saved add
   lib/
     agent-browser.ts      # agent-browser process adapter
     browser.ts            # Browser session manager and human-like delays

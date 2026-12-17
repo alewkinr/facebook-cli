@@ -9,6 +9,7 @@
 ## Changes
 
 - Search results include the card thumbnail in `images` when Facebook serves one.
+- Saved searches moved to their own command: `search --save NAME` is now `saved add NAME`, `search --list-saved` is `saved list` and `search --remove-saved NAME` is `saved remove NAME`. `saved list` prints `{"searches": {...}}` and honors `--format markdown`. `search --run NAME` is unchanged. A search without a query now fails with the `QUERY` code instead of a generic `USAGE` error.
 - Markdown output formats prices with currency symbols (`€300`, `CA$80`), titles missing listings "Untitled listing", heads `listing` output "Facebook Marketplace Listing" with the full description, and renders batch `listing` results as one numbered document with errors inline.
 - English Facebook is the supported UI language. Card titles split on " in " as well as " dans ", at the last occurrence, and `--radius` picks the nearest option whether Marketplace labels it in miles or kilometers.
 

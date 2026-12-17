@@ -8,11 +8,26 @@ const root = mkdtempSync(join(tmpdir(),'fb-state-'));
 afterEach(()=>rmSync(root,{recursive:true,force:true}));
 
 test('saved filters survive restart and overrides are temporary',()=>{
-  new LocalState(root).saved('desk',{query:'desk',limit:3});
+  new LocalState(root).put('desk',{query:'desk',limit:3});
   const state = new LocalState(root);
+  expect(state.get('desk')).toEqual({query:'desk',limit:3});
   expect(state.resolve('desk',{limit:1}).limit).toBe(1);
   expect(state.resolve('desk',{}).limit).toBe(3);
-  expect(state.saved('desk',null)).toEqual({});
+  state.remove('desk');
+  expect(state.list()).toEqual({});
+});
+
+test('saved searches reject unknown names, missing queries and inverted bounds',()=>{
+  const state = new LocalState(root);
+  const code = (run:()=>unknown) => { try { run(); } catch (error) { return (error as {code?:string}).code; } };
+  expect(code(()=>state.get('nope'))).toBe('SAVED');
+  expect(code(()=>state.remove('nope'))).toBe('SAVED');
+  expect(code(()=>state.resolve('nope',{}))).toBe('SAVED');
+  expect(code(()=>state.put('toString',{query:'x'}))).toBe('SAVED');
+  expect(code(()=>state.put('a',{limit:2}))).toBe('QUERY');
+  expect(code(()=>state.resolve(undefined,{limit:2}))).toBe('QUERY');
+  expect(code(()=>state.put('a',{query:'x','min-price':9,'max-price':1}))).toBe('INPUT');
+  expect(state.list()).toEqual({});
 });
 
 import type { Listing } from '../types';

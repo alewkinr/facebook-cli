@@ -5,16 +5,14 @@ import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
 import { toMarkdownListings, toMarkdownResults, type ListingResult } from '../lib/utils';
-import { Failure, describeFailure, reportFailure } from '../lib/errors';
+import { describeFailure, reportFailure } from '../lib/errors';
+import { filterOptions, formatOption } from './filters';
 
 export interface SearchCommandFlags {
   query?: string;
   'new-only'?: boolean;
   'reset-seen'?: boolean;
-  save?: string;
   run?: string;
-  'list-saved'?: boolean;
-  'remove-saved'?: string;
   location?: string;
   radius?: number;
   'min-price'?: number;
@@ -47,21 +45,7 @@ export async function runSearchCommand(
 ): Promise<void> {
   let closed = false;
   try {
-    if (flags['list-saved'] || flags['remove-saved']) {
-      console.log(JSON.stringify(state.saved(flags['remove-saved'],null)));
-      return;
-    }
     const filters = state.resolve(flags.run,flags);
-    if (filters['min-price'] !== undefined && filters['max-price'] !== undefined
-      && filters['min-price'] > filters['max-price']) {
-      throw new Error('Minimum price cannot exceed maximum price');
-    }
-
-    if (flags.save) {
-      state.saved(flags.save,filters);
-      console.log(JSON.stringify({saved:flags.save}));
-      return;
-    }
     browser.setHeadless(!flags.headed);
     const rows = await marketplace.search({
       query: filters.query,
@@ -150,38 +134,9 @@ export const searchCommand = defineCommand({
     watch: option(z.coerce.number().int().positive().max(2147483).optional(), {description:'Repeat search after this many seconds'}),
     'new-only': option(z.boolean().default(false), {description:'Only show unseen IDs'}),
     'reset-seen': option(z.boolean().default(false), {description:'Restart tracking for these filters'}),
-    save: option(z.string().min(1).optional(), {description:'Save filters without searching'}),
-    run: option(z.string().min(1).optional(), {description:'Run saved filters with overrides'}),
-    'list-saved': option(z.boolean().default(false), {description:'List saved searches'}),
-    'remove-saved': option(z.string().min(1).optional(), {description:'Remove saved search'}),
-    query: option(z.string().min(1).optional(), {
-      description: 'Search query',
-      short: 'q',
-    }),
-    location: option(z.string().optional(), {
-      description: 'Location (e.g., "San Francisco, CA")',
-      short: 'l',
-    }),
-    radius: option(z.coerce.number().finite().positive().optional(), {
-      description: 'Search radius in miles',
-      short: 'r',
-    }),
-    'min-price': option(z.coerce.number().finite().nonnegative().optional(), {
-      description: 'Minimum price',
-    }),
-    'max-price': option(z.coerce.number().finite().nonnegative().optional(), {
-      description: 'Maximum price',
-    }),
-    sort: option(z.enum(['newest', 'cheapest']).optional(), { description: 'Order by newest or cheapest' }),
-    category: option(z.string().optional(), {
-      description: 'Category filter',
-    }),
-    limit: option(z.coerce.number().finite().int().positive().optional(), {
-      description: 'Maximum results',
-    }),
-    format: option(z.enum(['json', 'markdown']).default('json'), {
-      description: 'Output format',
-    }),
+    run: option(z.string().min(1).optional(), {description:'Run a saved search, overriding any filters given'}),
+    ...filterOptions,
+    format: formatOption,
     'track-prices': option(z.boolean().default(false), {description:'Record dated prices and report changes'}),
     debug: option(z.boolean().default(false), {description: 'Show sanitized stack coordinates'}),
     headed: option(z.boolean().default(false), {
@@ -190,10 +145,6 @@ export const searchCommand = defineCommand({
   },
   handler: async ({ flags }) => {
     if (!flags.watch) return runSearchCommand(flags);
-    if (flags.save || flags['list-saved'] || flags['remove-saved']) {
-      reportFailure(new Failure('USAGE'),flags.debug,flags.format === 'json');
-      return;
-    }
     await watch(async first => {
       await runSearchCommand({...flags,'new-only':true,'reset-seen':first && flags['reset-seen']});
       return !process.exitCode;
