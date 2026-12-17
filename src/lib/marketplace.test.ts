@@ -181,7 +181,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     try {
       await new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 50 });
       expect(page.clicked.some(s => s.endsWith(' button[role="combobox"]'))).toBe(true);
-      expect(page.evaluated.some((expression) => expression.includes('const wanted = "100"'))).toBe(true);
+      expect(page.evaluated.some((expression) => expression.includes('const wantedKm = 80.4672'))).toBe(true);
     } finally {
       restore();
     }
@@ -405,11 +405,11 @@ test('applies location and radius through the real agent-browser adapter', async
       function createRadiusOptions() {
         if (document.querySelector('#radius-50')) return;
         const options = document.querySelector('#radius-options');
-        for (const radius of ['500', '50']) {
+        for (const radius of ['500', '50', '20']) {
           const option = document.createElement('div');
           option.id = 'radius-' + radius;
           option.setAttribute('role', 'option');
-          option.textContent = radius === '50' ? '50 kilomètres' : '500 km';
+          option.textContent = {500: '500 km', 50: '50 kilomètres', 20: '20 miles'}[radius];
           option.onclick = () => { document.body.dataset.radius = radius; };
           options.appendChild(option);
         }
@@ -455,7 +455,8 @@ test('applies location and radius through the real agent-browser adapter', async
       '({ suggestion: document.body.dataset.suggestion, radius: document.body.dataset.radius, applied: document.body.dataset.applied })',
     );
 
-    expect(state).toEqual({ suggestion: 'clicked', radius: '50', applied: 'Los Angeles, CA' });
+    // 25 mi is 40.2 km: 20 miles (32.2 km) is nearer than 50 km, so mile labels are understood.
+    expect(state).toEqual({ suggestion: 'clicked', radius: '20', applied: 'Los Angeles, CA' });
     expect(listings).toHaveLength(1);
     expect(listings[0]).toMatchObject({ id: '903', price: 125, currency: 'USD', location: 'Los Angeles, CA',
       images: ['https://scontent.example.fbcdn.net/desk.jpg'] });
@@ -558,6 +559,22 @@ describe('MarketplaceManager live coverage', () => {
   liveTest(`handles an empty Facebook Marketplace result${skipReason}`, async () => {
     await expect(marketplaceManager.search({ query: 'xyznonexistent12345', limit: 5 })).resolves.toEqual([]);
   }, 120000);
+});
+
+test('card titles split on the last English or French location connector', async () => {
+  const cards = [
+    {imgAlt: 'Bike in great condition in Oakland, CA'},
+    {ariaLabel: 'Bureau dans Lyon, ARA'},
+    {imgAlt: 'Desk in Berkeley, CA'},
+  ];
+  const page = new FakeMarketplacePage(cards.map((card,i) => ({text: '10 €', href: '/marketplace/item/'+i, ...card})));
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    const rows = await new MarketplaceManager().search({query:'desk'});
+    expect(rows.map(r => [r.title, r.location])).toEqual([
+      ['Bike in great condition','Oakland, CA'], ['Bureau','Lyon, ARA'], ['Desk','Berkeley, CA'],
+    ]);
+  } finally { restore(); }
 });
 
 test('currencies come from symbols or ISO codes and stay null when absent', async () => {

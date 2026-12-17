@@ -9,6 +9,7 @@
 ## Changes
 
 - Search results include the card thumbnail in `images` when Facebook serves one.
+- English Facebook is the supported UI language. Card titles split on " in " as well as " dans ", at the last occurrence, and `--radius` picks the nearest option whether Marketplace labels it in miles or kilometers.
 
 # 2.0.0
 

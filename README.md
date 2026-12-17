@@ -69,7 +69,7 @@ facebook-cli search \
 | --- | --- |
 | `--query`, `-q` | Search text. Required unless `--run` supplies it. |
 | `--location`, `-l` | Location picked from Marketplace's location dialog. |
-| `--radius`, `-r` | Radius in miles, mapped to the nearest Marketplace choice (10–250 km). |
+| `--radius`, `-r` | Radius in miles, mapped to the nearest radius Marketplace offers (miles or km). |
 | `--min-price`, `--max-price` | Price bounds, sent to Marketplace and rechecked locally. |
 | `--category` | Exact visible Marketplace category label. |
 | `--sort` | `newest` or `cheapest`. Default follows Marketplace. |
@@ -81,6 +81,8 @@ facebook-cli search \
 
 Behavior worth knowing:
 
+- Set Facebook to English. The scraper reads visible UI text such as Apply, Free and empty-result
+  messages; French also works, other languages are not supported.
 - Listings with no known price appear as `null`; any price bound excludes them.
 - Search reads up to 30 scroll batches, stopping at the limit or after two batches with
   no new IDs.

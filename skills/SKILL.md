@@ -73,7 +73,7 @@ Search JSON has this top-level shape:
 }
 ```
 
-The current selectors parse French Marketplace text and euro prices. A search result may have `title: null`, price `0`, unknown seller/location fields, or no images when Facebook omits data. Fetch the listing detail before treating those fields as final.
+The scraper expects an English (or French) Facebook UI. A search result may have `title: null`, price `0`, unknown seller/location fields, or no images when Facebook omits data. Fetch the listing detail before treating those fields as final.
 
 ## Get listing details
 

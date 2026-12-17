@@ -105,10 +105,12 @@ function parseTitleAndLocation(
   let location = 'Unknown Location';
   for (const candidate of [imgAlt, ariaLabel]) {
     if (!candidate) continue;
-    const parts = candidate.split(/\s+dans\s+/i);
-    if (parts.length >= 2 && parts[1]) {
-      location = parts.slice(1).join(' dans ').trim() || location;
-      const title = parts[0]?.trim();
+    // "Desk in Oakland, CA" / "Bureau dans Oakland, CA". Split at the last connector so titles
+    // such as "Bike in great condition" keep their own "in".
+    const parts = candidate.match(/^(.*\S)\s+(?:in|dans)\s+(\S.*)$/i);
+    if (parts?.[2]) {
+      location = parts[2].trim() || location;
+      const title = parts[1]?.trim();
       if (title) return { title, location };
     }
   }
@@ -258,7 +260,7 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
   const seller = Array.from(main.querySelectorAll('a[href*="/marketplace/profile/"]')).map((element) => ({
     id: (element.getAttribute('href') || '').match(/\\/marketplace\\/profile\\/(\\d+)/)?.[1] || '',
     name: (element.textContent || '').trim(),
-  })).find((candidate) => candidate.name && !candidate.name.includes('Informations vendeur')) || { id: '', name: 'Unknown Seller' };
+  })).find((candidate) => candidate.name && !/Informations vendeur|Seller (?:information|details)/i.test(candidate.name)) || { id: '', name: 'Unknown Seller' };
   return {
     title,
     price: priceText,
@@ -439,6 +441,7 @@ export class MarketplaceManager {
 
   private async setRadiusInDialog(page: BrowserPage, radius: number): Promise<void> {
     const requestedKilometers = radius * 1.609344;
+    // Preset values for the <select> control, whose option values are kilometers.
     const radiusKm = ['10', '25', '50', '100', '250'].reduce((closest, candidate) => (
       Math.abs(Number(candidate) - requestedKilometers) < Math.abs(Number(closest) - requestedKilometers)
         ? candidate
@@ -452,17 +455,20 @@ export class MarketplaceManager {
     if (await page.getCount(RADIUS_BUTTON_SELECTOR) > 0) {
       await page.click(RADIUS_BUTTON_SELECTOR);
       await this.browser.humanDelay(1000);
+      // Options are labelled in kilometers or miles depending on the account; pick the nearest.
       const clicked = await page.evaluate<boolean>(`(() => {
-        const wanted = ${JSON.stringify(radiusKm)};
-        const option = Array.from(document.querySelectorAll('[role="option"]')).find((candidate) => {
-          const match = (candidate.textContent || '').match(/(\\d+(?:[.,]\\d+)?)\\s*(?:km|kilomètres)/i);
-          return match && Number(match[1].replace(',', '.')) === Number(wanted);
-        });
-        if (!option) return false;
-        option.click();
+        const wantedKm = ${JSON.stringify(requestedKilometers)};
+        const options = Array.from(document.querySelectorAll('[role="option"]')).map((option) => {
+          const match = (option.textContent || '').match(/(\\d+(?:[.,]\\d+)?)\\s*(km|kilomètres|kilometers?|mi|miles?)\\b/i);
+          if (!match) return null;
+          const amount = Number(match[1].replace(',', '.'));
+          return { option, km: /^mi/i.test(match[2]) ? amount * 1.609344 : amount };
+        }).filter(Boolean);
+        if (!options.length) return false;
+        options.sort((a, b) => Math.abs(a.km - wantedKm) - Math.abs(b.km - wantedKm))[0].option.click();
         return true;
       })()`);
-      if (!clicked) throw new Error(`No radius option found for ${radiusKm} km`);
+      if (!clicked) throw new Error(`No radius option found near ${radius} mi`);
       return;
     }
 
