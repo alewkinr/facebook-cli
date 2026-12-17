@@ -5,7 +5,7 @@ import type { Listing, SearchOptions } from '../types';
 
 const SEARCH_CARD_SELECTOR = 'a[href*="/marketplace/item/"]';
 const RESULTS_SELECTOR = `[role="main"] ${SEARCH_CARD_SELECTOR}`;
-const LOCATION_DIALOG_SELECTOR = 'div[role="dialog"]';
+const LOCATION_DIALOG_SELECTOR = 'div[role="dialog"]:is([aria-label*="location" i],[aria-label*="lieu" i],[aria-label*="localisation" i])';
 const LOCATION_INPUT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} input[role="combobox"]`;
 const RADIUS_SELECT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} select`;
 const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} button[role="combobox"]`;
@@ -166,10 +166,13 @@ function assertSearchSnapshots(value: unknown): SearchCardSnapshot[] {
   }));
 }
 
-function clickButtonByTextExpression(pattern: string): string {
+function clickButtonByTextExpression(pattern: string, scope = ''): string {
   return `(() => {
     const regex = new RegExp(${JSON.stringify(pattern)}, 'i');
-    const button = Array.from(document.querySelectorAll('button')).find((candidate) => regex.test(candidate.textContent || ''));
+    const root = ${scope ? 'document.querySelector(' + JSON.stringify(scope) + ')' : 'document'};
+    if (!root) return false;
+    const button = Array.from(root.querySelectorAll('button, [role="button"]')).find(candidate =>
+      regex.test(candidate.getAttribute('aria-label') || '') || regex.test(candidate.textContent || ''));
     if (!button) return false;
     button.click();
     return true;
@@ -241,19 +244,28 @@ export class MarketplaceManager {
 
     if (options.category !== undefined) {
       const label = options.category.trim().toLowerCase();
-      const selector = 'a[href*="/category/"], [role="radio"], [role="option"]';
+      const selector = 'a[href*="category_id="], a[href*="/category/"], [role="radio"], [role="option"]';
       const find = `Array.from(document.querySelectorAll(${JSON.stringify(selector)}))
         .find(el => (el.getAttribute("aria-label") || el.textContent).trim().toLowerCase() === ${JSON.stringify(label)})`;
-      const clicked = label && await page.evaluate<boolean>(`(() => {
+      const clicked = label && await page.evaluate<boolean | string>(`(() => {
         const choice = ${find};
         if (!choice) return false;
+        const id = choice.href && new URL(choice.href).searchParams.get("category_id");
+        if (id) return id;
         choice.click();
         return true;
       })()`);
       if (!clicked) throw new Error('Unsupported category. Use an exact visible Marketplace category label.');
+      // Facebook's category links omit active price bounds and sort order.
+      if (typeof clicked === 'string') {
+        await page.navigate(url + '&category_id=' + encodeURIComponent(clicked))
+          .catch(cause => { throw new Failure('NAVIGATION', cause); });
+      }
       await this.browser.humanDelay();
       await assertNoLoginPrompt(page);
-      const selected = await page.evaluate<boolean>(`(() => {
+      const selected = typeof clicked === 'string'
+        ? new URL(await page.getUrl()).searchParams.get('category_id') === clicked
+        : await page.evaluate<boolean>(`(() => {
         const choice = ${find};
         return !!choice && (choice.matches('[aria-current="page"],[aria-checked="true"],[aria-selected="true"]')
           || (choice.pathname && choice.pathname === location.pathname));
@@ -343,7 +355,7 @@ export class MarketplaceManager {
       await this.browser.humanDelay(2000);
       await page.waitForSelector('[role="main"]', 10000);
 
-      const clicked = await page.evaluate<boolean>(clickButtonByTextExpression('Angers|San Francisco|Paris|London|New York|Los Angeles|\\bkm\\b|kilomètres|miles'));
+      const clicked = await page.evaluate<boolean>(clickButtonByTextExpression('^Location:|Within [0-9]+ mi|\\bkm\\b|kilomètres|miles'));
       if (!clicked) throw new Error('Marketplace location button not found');
 
       await this.browser.humanDelay(2000);
@@ -369,7 +381,7 @@ export class MarketplaceManager {
       }
 
       if (radius !== undefined) await this.setRadiusInDialog(page, radius);
-      const applied = await page.evaluate<boolean>(clickButtonByTextExpression('Appliquer|Apply'));
+      const applied = await page.evaluate<boolean>(clickButtonByTextExpression('^(Appliquer|Apply)$', LOCATION_DIALOG_SELECTOR));
       if (!applied) throw new Error('Marketplace location apply button not found');
       await this.browser.humanDelay(3000);
     } catch (error) {

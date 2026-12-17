@@ -143,7 +143,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
       });
 
       expect(page.navigatedTo).toEqual(['https://www.facebook.com/marketplace/search/?query=vintage%20bike%20%26%20helmet']);
-      expect(page.filled).toMatchObject({ 'div[role="dialog"] input[role="combobox"]': 'San Francisco, CA' });
+      expect(Object.values(page.filled)).toContain('San Francisco, CA');
       expect(page.selectedRadius).toEqual(['50']);
       expect(listings).toHaveLength(2);
       expect(listings[0]).toMatchObject({ id: '101', title: 'Vintage Bike', price: 1250, location: 'San Francisco, CA', url: 'https://facebook.com/marketplace/item/101', postedAt: now });
@@ -179,7 +179,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
 
     try {
       await new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 50 });
-      expect(page.clicked).toContain('div[role="dialog"] button[role="combobox"]');
+      expect(page.clicked.some(s => s.endsWith(' button[role="combobox"]'))).toBe(true);
       expect(page.evaluated.some((expression) => expression.includes('const wanted = "100"'))).toBe(true);
     } finally {
       restore();
@@ -415,13 +415,13 @@ test('applies location and radius through the real agent-browser adapter', async
       }
     </script>
     <main role="main">
-      <button id="location">Bordeaux · 40 kilomètres</button>
-      <div role="dialog">
+      <div role="button" aria-label="Location: Berkeley, Within 20 mi">Berkeley · Within 20 mi</div>
+      <div role="dialog" aria-label="Change location">
         <input role="combobox" onclick="createLocationOption()">
         <ul></ul>
         <button role="combobox" onclick="createRadiusOptions()">Radius</button>
         <div id="radius-options"></div>
-        <button onclick="document.body.dataset.applied=document.querySelector('input').value">Apply</button>
+        <div role="button" onclick="document.body.dataset.applied=document.querySelector('input').value">Apply</div>
       </div>
       <a href="/marketplace/item/903"><img alt="Desk dans Los Angeles, CA">125 USD Desk Los Angeles, CA</a>
     </main>`;
@@ -588,5 +588,23 @@ test('sort keeps price ties stable and drops unknown last before slicing', async
     expect((await manager.search({query:'x',sort:'cheapest',limit:2})).map(r=>r.id)).toEqual(['2','3']);
     await manager.search({query:'x',sort:'newest',limit:1});
     expect(page.navigatedTo[1]).toContain('creation_time_descend');
+  } finally { restore(); }
+});
+
+test('category links preserve the query, price bounds and order and reject lost selection', async () => {
+  const page = new FakeMarketplacePage([]);
+  const restore = stubManagers(pageAsBrowserPage(page));
+  try {
+    page.evaluate = async <T>(expression: string) => (expression.includes('category_id=')
+      ? '123' : [{href:'/marketplace/item/1',text:'Desk $10'}]) as T;
+    const search = () => new MarketplaceManager().search({
+      query:'desk', category:'Furniture', minPrice:1, maxPrice:20, sort:'newest', limit:1,
+    });
+    await search();
+    expect(Object.fromEntries(new URL(page.currentUrl).searchParams)).toEqual({
+      query:'desk', minPrice:'1', maxPrice:'20', sortBy:'creation_time_descend', category_id:'123',
+    });
+    page.getUrl = async () => 'https://www.facebook.com/marketplace/search/?query=desk';
+    await expect(search()).rejects.toThrow(/category/);
   } finally { restore(); }
 });
