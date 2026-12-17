@@ -19,7 +19,7 @@ export interface AgentBrowserLaunchOptions {
   configPath?: string;
   session?: string;
   headed?: boolean;
-  userAgent?: string;
+  /** Fixture mode only (no `chrome`): the window size agent-browser opens with. */
   viewport?: { width: number; height: number };
   timeoutMs?: number;
   terminationGraceMs?: number;
@@ -181,7 +181,6 @@ export class AgentBrowserProcessRunner {
   private endpoint?: string;
   private target?: string;
   private readonly headed: boolean;
-  private readonly userAgent: string;
   private readonly timeoutMs: number;
   private readonly terminationGraceMs: number;
   private readonly environment: NodeJS.ProcessEnv;
@@ -193,8 +192,7 @@ export class AgentBrowserProcessRunner {
     this.configPath = options.configPath ?? resolveAgentBrowserConfig();
     this.session = validateSessionId(options.session ?? createSessionId());
 
-    this.headed = options.headed ?? !config.runtime.headless;
-    this.userAgent = options.userAgent ?? config.browser.userAgent;
+    this.headed = options.headed ?? false;
     this.timeoutMs = options.timeoutMs ?? config.browser.timeout;
     this.terminationGraceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
     this.environment = buildChildEnvironment(options.env);
@@ -224,7 +222,7 @@ export class AgentBrowserProcessRunner {
       this.session,
       ...(this.endpoint
         ? ['--cdp', this.endpoint, '--no-pin-tab']
-        : ['--headed', String(this.headed), '--user-agent', this.userAgent]),
+        : ['--headed', String(this.headed)]),
     ];
   }
 
@@ -397,6 +395,8 @@ export class AgentBrowserProcessRunner {
   }
 }
 
+const FIXTURE_VIEWPORT = { width: 1920, height: 1080 };
+
 export class AgentBrowserAdapter {
   readonly session: string;
   private readonly runner: AgentBrowserProcessRunner;
@@ -409,10 +409,10 @@ export class AgentBrowserAdapter {
 
   constructor(options: AgentBrowserLaunchOptions = {}, private readonly connect = connectChrome) {
     this.chrome = options.chrome;
-    this.headed = options.headed ?? !config.runtime.headless;
+    this.headed = options.headed ?? false;
     this.runner = new AgentBrowserProcessRunner(options);
     this.session = this.runner.session;
-    this.viewport = options.viewport ?? config.browser.viewport;
+    this.viewport = options.viewport ?? FIXTURE_VIEWPORT;
   }
 
   async launch(): Promise<void> {
@@ -429,6 +429,8 @@ export class AgentBrowserAdapter {
       if (this.connection) {
         await this.runner.runDirect(['tab', this.connection.target]);
       } else {
+        // Fixture mode: agent-browser launches its own browser for local test pages, without
+        // the dedicated profile. Commands always pass `chrome` and attach over CDP instead.
         await this.runner.runObservedBatch([
           ['open'],
           ['set', 'viewport', String(this.viewport.width), String(this.viewport.height)],

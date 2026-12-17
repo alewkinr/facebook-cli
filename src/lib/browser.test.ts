@@ -13,14 +13,12 @@ function fakeAdapter() {
 }
 
 describe('BrowserManager', () => {
-  const originalHeadless = config.runtime.headless;
   const originalDisableDelays = config.runtime.disableDelays;
   const originalSlowMo = config.facebook.slowMo;
   const originalMinimumDelay = config.delays.min;
   const originalMaximumDelay = config.delays.max;
 
   beforeEach(() => {
-    config.runtime.headless = true;
     config.runtime.disableDelays = true;
   });
 
@@ -32,7 +30,6 @@ describe('BrowserManager', () => {
   });
 
   afterAll(async () => {
-    config.runtime.headless = originalHeadless;
     config.runtime.disableDelays = originalDisableDelays;
     await browserManager.close();
   });
@@ -50,7 +47,6 @@ describe('BrowserManager', () => {
     expect(launchOptions[0]).toMatchObject({
       headed: false,
       chrome,
-      viewport: config.browser.viewport,
       timeoutMs: config.browser.timeout,
     });
     expect(launchOptions[0]?.session).toMatch(/^facebook-cli-[A-Za-z0-9]+$/);
@@ -104,11 +100,18 @@ describe('BrowserManager', () => {
     expect(() => manager.getPage()).toThrow('Browser not initialized');
   });
 
-  test('propagates headed mode to runtime configuration', () => {
-    browserManager.setHeadless(false);
-    expect(config.runtime.headless).toBe(false);
-    browserManager.setHeadless(true);
-    expect(config.runtime.headless).toBe(true);
+  test('headed mode belongs to its manager, not shared module state', async () => {
+    const headed: (boolean | undefined)[] = [];
+    const factory = (options: AgentBrowserLaunchOptions) => {
+      headed.push(options.headed);
+      return fakeAdapter() as unknown as AgentBrowserAdapter;
+    };
+    const visible = new BrowserManager(factory, () => chrome);
+    const hidden = new BrowserManager(factory, () => chrome);
+    visible.setHeadless(false);
+    await visible.launch();
+    await hidden.launch();
+    expect(headed).toEqual([true, false]);
   });
 
   test('does not mark an adapter authenticated before AuthManager confirms the page', () => {

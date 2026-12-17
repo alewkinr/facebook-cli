@@ -10,24 +10,25 @@ export type BrowserFactory = (options: AgentBrowserLaunchOptions) => AgentBrowse
 export class BrowserManager {
   private page: BrowserPage | null = null;
   private authenticatedSession = false;
+  private headless = true;
 
   constructor(
     private readonly browserFactory: BrowserFactory = (options) => new AgentBrowserAdapter(options),
     private readonly prepare = marketplaceChrome,
   ) {}
 
+  /** Applies to the next launch. */
   setHeadless(headless: boolean): void {
-    config.runtime.headless = headless;
+    this.headless = headless;
   }
 
   async launch(): Promise<BrowserPage> {
     if (this.page) return this.page;
 
     const adapter = this.browserFactory({
-      headed: !config.runtime.headless,
+      headed: !this.headless,
       session: createSessionId(),
       chrome: this.prepare(),
-      viewport: config.browser.viewport,
       timeoutMs: config.browser.timeout,
     });
 
