@@ -35,9 +35,11 @@ export function classify(error: unknown, fallback: Code = 'INTERNAL'): Failure {
 }
 
 export function describeFailure(error: unknown) {
-  const {code} = classify(error);
-  const [message,recovery] = guidance[code];
-  return {code,message,recovery};
+  const failure = classify(error);
+  const [message,recovery] = guidance[failure.code];
+  // Usage details only restate the command line, so unlike other details they are safe to show.
+  const detail = failure.code === 'USAGE' && failure.message !== message ? failure.message : undefined;
+  return {code:failure.code,message,recovery,detail};
 }
 
 export function renderFailure(error: unknown, debug = false) {
@@ -45,7 +47,8 @@ export function renderFailure(error: unknown, debug = false) {
   // Only allow source coordinates, never exception text, URLs or local paths.
   const frames = debug && error instanceof Error
     ? error.stack?.match(/[\w-]+\.[jt]s:\d+:\d+/g)?.slice(0,6) : undefined;
-  return info.message + '. ' + info.recovery + (debug ? '\n' + info.code + ' ' + (frames ?? []).join(' ') : '');
+  const detail = info.detail ? ` (${info.detail})` : '';
+  return info.message + detail + '. ' + info.recovery + (debug ? '\n' + info.code + ' ' + (frames ?? []).join(' ') : '');
 }
 
 export function reportFailure(error: unknown, debug = false, json = false) {
@@ -54,4 +57,42 @@ export function reportFailure(error: unknown, debug = false, json = false) {
     ...describeFailure(error), debug: debug ? detail.split('\n')[1] : undefined,
   }}) : detail);
   process.exitCode = 1;
+}
+
+const ANSI_COLOR = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g');
+
+export type Dispatchable = { handler?: (args: never) => unknown; commands?: Dispatchable[] };
+
+/**
+ * Bunli 0.5 has no validation hook: before dispatch it prints its errors with console.error
+ * and calls process.exit(1). In JSON mode, buffer those lines and report them as one USAGE
+ * error with Bunli's text as `detail`. The console is restored as soon as one of our handlers
+ * starts, so diagnostics written while a command runs pass through untouched.
+ */
+export function captureParseErrors(commands: readonly Dispatchable[], stderr: typeof console.error) {
+  const lines: string[] = [];
+  const restore = () => {
+    if (console.error !== capture) return;
+    console.error = stderr;
+    for (const line of lines.splice(0)) stderr(line);
+  };
+  const capture = (...parts: unknown[]) => {
+    if (String(parts[0]).startsWith('{"error":')) return stderr(...parts);
+    lines.push(parts.map(String).join(' '));
+  };
+  const wrap = (list: readonly Dispatchable[]) => {
+    for (const command of list) {
+      const handler = command.handler;
+      if (handler) command.handler = ((handlerArgs: never) => { restore(); return handler(handlerArgs); }) as never;
+      if (command.commands) wrap(command.commands);
+    }
+  };
+  wrap(commands);
+  console.error = capture;
+  process.once('exit', () => {
+    if (console.error !== capture) return;
+    console.error = stderr;
+    const detail = lines.join(' ').replace(ANSI_COLOR, '').replace(/\s+/g, ' ').trim();
+    if (detail) stderr(JSON.stringify({error: {...describeFailure(new Failure('USAGE')), detail}}));
+  });
 }

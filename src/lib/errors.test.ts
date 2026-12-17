@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import type { spawn } from 'node:child_process';
-import { classify, describeFailure, Failure } from './errors';
+import { captureParseErrors, classify, describeFailure, Failure } from './errors';
 import { AgentBrowserError } from './agent-browser';
 import { manualChrome } from './chrome-connection';
 import { ensureSessionDir } from '../config';
@@ -46,5 +46,38 @@ test('command errors are a single parseable JSON document', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stdout.length).toBe(0);
     expect(JSON.parse(result.stderr.toString()).error.recovery).toBeTruthy();
+  }
+});
+
+test('JSON parse errors carry Bunli\'s text as detail and stay one document', () => {
+  const result = Bun.spawnSync([process.execPath,'--no-env-file','src/index.ts','listing','--format','json']);
+  expect(result.exitCode).toBe(1);
+  const lines = result.stderr.toString().trim().split('\n');
+  expect(lines).toHaveLength(1);
+  const {error} = JSON.parse(lines[0]!);
+  expect(error.code).toBe('USAGE');
+  expect(error.detail).toContain("'id'");
+  expect(error.detail).not.toContain('\u001b');
+});
+
+test('usage failures thrown by commands expose their detail', () => {
+  const info = describeFailure(new Failure('USAGE', undefined, 'Not a listing ID or Marketplace item URL: abc'));
+  expect(info.detail).toBe('Not a listing ID or Marketplace item URL: abc');
+  expect(describeFailure(new Failure('PROFILE', undefined, '/private/path')).detail).toBeUndefined();
+});
+
+test('the parse-error capture ends when a command handler starts', async () => {
+  const original = console.error;
+  const written: string[] = [];
+  const stderr = (...parts: unknown[]) => { written.push(parts.join(' ')); };
+  const child = { handler: async () => { console.error('runtime warning'); } };
+  try {
+    captureParseErrors([{ commands: [child] }], stderr);
+    console.error('buffered before dispatch');
+    expect(written).toEqual([]);
+    await (child.handler as () => Promise<void>)();
+    expect(written).toEqual(['buffered before dispatch', 'runtime warning']);
+  } finally {
+    console.error = original;
   }
 });

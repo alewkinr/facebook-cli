@@ -226,8 +226,10 @@ Failures exit 1 and print one message with recovery advice to stderr. With
 ```
 
 Codes: `AUTH`, `PROFILE`, `BROWSER`, `NAVIGATION`, `SCRAPE`, `LOCATION`, `CATEGORY`, `SAVED`, `STATE`, `QUERY`,
-`USAGE`, `INPUT`, `MISSING`, `INTERNAL`. `--debug` adds sanitized source coordinates,
-never exception text, URLs or local paths. Ctrl-C exits 130.
+`USAGE`, `INPUT`, `MISSING`, `INTERNAL`. `USAGE` errors add a `detail` naming the
+offending option or value, for example
+`"detail":"Error: Invalid option 'limit': Too small: expected number to be >0"`. `--debug`
+adds sanitized source coordinates, never exception text, URLs or local paths. Ctrl-C exits 130.
 
 An empty result is not proof that nothing matches. If results look wrong, run
 `facebook-cli doctor` or retry with `--headed`.
