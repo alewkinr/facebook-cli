@@ -12,13 +12,10 @@ export interface Listing {
   seller: {
     id: string;
     name: string;
-    rating?: number;
   };
   url: string;
   /** ISO time the CLI read this listing. Marketplace posting time is not scraped. */
   scrapedAt: string;
-  category?: string;
-  condition?: string;
 }
 
 export interface SearchOptions {
