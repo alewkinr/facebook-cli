@@ -1,8 +1,8 @@
 import {test,expect,afterEach} from 'bun:test';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import { LocalState } from './state';
+import { LocalState, PRICE_HISTORY_LIMIT, SEEN_LIMIT } from './state';
 
 const root = mkdtempSync(join(tmpdir(),'fb-state-'));
 afterEach(()=>rmSync(root,{recursive:true,force:true}));
@@ -42,6 +42,29 @@ test('unseen tracking commits only after success and isolates queries',()=>{
   expect(state.unseen({...options,limit:4},rows).listings).toEqual([]);
   expect(state.unseen({...options,query:'bike rack'},rows).listings).toHaveLength(1);
   expect(state.unseen(options,rows,true).listings).toHaveLength(1);
+});
+
+test('price history records changes only and keeps a bounded series',()=>{
+  const state = new LocalState(root);
+  const item = {id:'9',price:100,currency:'USD'} as Listing;
+  const at = (day:number) => new Date(Date.UTC(2026,0,day));
+  state.observe(item,at(1));
+  expect(state.observe(item,at(2)).priceChange).toMatchObject({previous:100,since:at(1).toISOString(),delta:0});
+  expect(state.observe({...item,price:90},at(3)).priceChange).toMatchObject({since:at(1).toISOString(),delta:-10});
+  for (let i = 0; i < PRICE_HISTORY_LIMIT + 5; i++) state.observe({...item,price:i},at(4));
+  const stored = JSON.parse(readFileSync(join(root,'prices.json'),'utf8'));
+  expect(stored[JSON.stringify(['9','USD'])]).toHaveLength(PRICE_HISTORY_LIMIT);
+});
+
+test('seen IDs are capped, forgetting listings no longer returned first',()=>{
+  const state = new LocalState(root);
+  const options = {query:'lamp',limit:20};
+  const rows = (ids:string[]) => ids.map(id => ({id})) as Listing[];
+  const many = Array.from({length:SEEN_LIMIT},(_,i)=>'n'+i);
+  state.unseen(options,rows(['keep','old'])).commit();
+  state.unseen(options,rows(['keep',...many.slice(0,SEEN_LIMIT-1)])).commit();
+  const next = state.unseen(options,rows(['keep','old']));
+  expect(next.listings.map(row => row.id)).toEqual(['old']);
 });
 
 test('history compares known observations only in matching currency',()=>{

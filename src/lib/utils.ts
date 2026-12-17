@@ -36,7 +36,7 @@ function renderListing(listing: Listing, index: number, fullDescription: boolean
   let markdown = `## ${index + 1}. ${listing.title ?? 'Untitled listing'}\n`;
   markdown += `- **ID:** ${listing.id}\n`;
   markdown += `- **Price:** ${formatPrice(listing.price, listing.currency)}\n`;
-  if (listing.priceChange) {
+  if (listing.priceChange?.delta) {
     const {dropped,delta,previous,since} = listing.priceChange;
     const sign = delta > 0 ? '+' : delta < 0 ? '-' : '';
     markdown += `- **Price ${dropped ? 'drop' : 'change'}:** ${sign}${formatAmount(Math.abs(delta), listing.currency)}`

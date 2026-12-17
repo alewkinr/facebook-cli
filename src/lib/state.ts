@@ -14,6 +14,11 @@ const filters = z.object({
 });
 export type Filters = z.infer<typeof filters>;
 
+/** Price changes kept per listing and currency; older ones are dropped first. */
+export const PRICE_HISTORY_LIMIT = 100;
+/** IDs remembered per filter set; the least recently returned are forgotten first. */
+export const SEEN_LIMIT = 2000;
+
 function validate(input:Partial<Filters>): Filters {
   if (!input.query) throw new Failure('QUERY');
   const result = filters.safeParse(input);
@@ -47,8 +52,11 @@ export class LocalState {
     const series = data[key] ?? [];
     const previous = series.at(-1);
     const current = {at:now.toISOString(),price:row.price};
-    series.push(current);
-    this.write('prices',{...data,[key]:series});
+    // Record changes only, so `since` is when the previous price was first seen.
+    if (previous?.price !== current.price) {
+      series.push(current);
+      this.write('prices',{...data,[key]:series.slice(-PRICE_HISTORY_LIMIT)});
+    }
     if (!previous) return {...row,observedAt:current.at};
     const delta = Number((row.price-previous.price).toFixed(2));
     return {...row,observedAt:current.at,priceChange:{
@@ -61,12 +69,16 @@ export class LocalState {
     // Zod normalizes property order. Changing the page size keeps the same identity.
     const key = JSON.stringify({...filters.parse(options),limit:undefined});
     const ids = new Set(reset ? [] : data[key]);
+    const returned = new Set<string>();
     const listings = rows.filter(row => {
-      if (ids.has(row.id)) return false;
-      ids.add(row.id);
+      if (ids.has(row.id) || returned.has(row.id)) return false;
+      returned.add(row.id);
       return true;
     });
-    return { listings, commit: () => this.write('seen',{...data,[key]:[...ids]}) };
+    // Move this run's IDs to the end, so only listings no longer returned age out of the cap.
+    for (const row of rows) { ids.delete(row.id); ids.add(row.id); }
+    const remembered = [...ids].slice(-SEEN_LIMIT);
+    return { listings, commit: () => this.write('seen',{...data,[key]:remembered}) };
   }
 
   list(): Record<string, Filters> {

@@ -126,7 +126,8 @@ facebook-cli search --run desks --new-only --reset-seen
 ```
 
 `--new-only` returns all matches the first time, then only IDs not returned before. IDs
-are remembered after output succeeds, so a failed run can be retried. A search is
+are remembered after output succeeds, so a failed run can be retried. The latest 2,000 IDs
+returned are kept per search; a listing forgotten that way is reported as new again. A search is
 identified by its filters, including sort but excluding limit and saved name.
 `--reset-seen` replaces that history with the current batch. The limit applies before
 unseen filtering.
@@ -144,9 +145,11 @@ verification prompt, ends the watch.
 
 ### Price tracking
 
-Add `--track-prices` to `search` or `listing` to record each known price in
-`~/.facebook-cli/prices.json`. Output then includes `observedAt` and, after an earlier
-observation in the same currency, `priceChange`:
+Add `--track-prices` to `search` or `listing` to record known prices in
+`~/.facebook-cli/prices.json`. A price is stored only when it differs from the last one
+recorded, keeping the latest 100 changes per listing. Output then includes `observedAt` and,
+after an earlier observation in the same currency, `priceChange`, where `since` is when the
+previous price was first seen and `delta` is 0 for an unchanged price:
 
 ```json
 "priceChange": { "previous": 220, "since": "2026-12-10T09:00:00.000Z", "delta": -20, "dropped": true }
