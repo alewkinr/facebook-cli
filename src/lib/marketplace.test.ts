@@ -87,23 +87,23 @@ function pageAsBrowserPage(page: FakeMarketplacePage): BrowserPage {
 
 function stubManagers(page: BrowserPage) {
   const original = {
-    ensureLoggedIn: authManager.ensureLoggedIn,
-    getPage: browserManager.getPage,
+    confirm: authManager.confirm,
+    launch: browserManager.launch,
     humanDelay: browserManager.humanDelay,
     humanScroll: browserManager.humanScroll,
   };
 
-  Object.assign(authManager, { ensureLoggedIn: async () => undefined });
+  Object.assign(authManager, { confirm: async () => undefined });
   Object.assign(browserManager, {
-    getPage: () => page,
+    launch: async () => page,
     humanDelay: async () => undefined,
     humanScroll: async () => undefined,
   });
 
   return () => {
-    Object.assign(authManager, { ensureLoggedIn: original.ensureLoggedIn });
+    Object.assign(authManager, { confirm: original.confirm });
     Object.assign(browserManager, {
-      getPage: original.getPage,
+      launch: original.launch,
       humanDelay: original.humanDelay,
       humanScroll: original.humanScroll,
     });
@@ -328,14 +328,14 @@ test('extracts a local HTML fixture through the real agent-browser adapter', asy
   }) as unknown as BrowserPage;
   let scrollCount = 0;
   const fixtureBrowser = {
-    getPage: () => fixturePage,
+    launch: async () => fixturePage,
     humanDelay: async () => undefined,
     humanScroll: async () => {
       scrollCount += 1;
       await adapter.evaluate('window.scrollBy(0, 100)');
     },
   } as unknown as BrowserManager;
-  const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
+  const fixtureAuth = { confirm: async () => undefined } as unknown as AuthManager;
 
   try {
     await adapter.launch();
@@ -366,11 +366,11 @@ test('recognizes an explicit empty-result page through the real agent-browser ad
     },
   }) as unknown as BrowserPage;
   const fixtureBrowser = {
-    getPage: () => fixturePage,
+    launch: async () => fixturePage,
     humanDelay: async () => undefined,
     humanScroll: async () => undefined,
   } as unknown as BrowserManager;
-  const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
+  const fixtureAuth = { confirm: async () => undefined } as unknown as AuthManager;
 
   try {
     await adapter.launch();
@@ -437,11 +437,11 @@ test('applies location and radius through the real agent-browser adapter', async
     },
   }) as unknown as BrowserPage;
   const fixtureBrowser = {
-    getPage: () => fixturePage,
+    launch: async () => fixturePage,
     humanDelay: async () => undefined,
     humanScroll: async () => undefined,
   } as unknown as BrowserManager;
-  const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
+  const fixtureAuth = { confirm: async () => undefined } as unknown as AuthManager;
 
   try {
     await adapter.launch();
@@ -488,10 +488,10 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     },
   }) as unknown as BrowserPage;
   const fixtureBrowser = {
-    getPage: () => fixturePage,
+    launch: async () => fixturePage,
     humanDelay: async () => undefined,
   } as unknown as BrowserManager;
-  const fixtureAuth = { ensureLoggedIn: async () => undefined } as unknown as AuthManager;
+  const fixtureAuth = { confirm: async () => undefined } as unknown as AuthManager;
 
   try {
     await adapter.launch();
@@ -509,7 +509,7 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     const alternate = new Proxy(fixturePage,{get(target,key) {
       return key === 'navigate' ? async () => {} : Reflect.get(target,key);
     }});
-    fixtureBrowser.getPage = () => alternate;
+    fixtureBrowser.launch = async () => alternate;
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({title:'Chaise',price:null,images:[]});
     // Without a standalone price element, read main text but never a related item's price.

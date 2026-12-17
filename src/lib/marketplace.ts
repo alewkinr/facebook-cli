@@ -282,8 +282,7 @@ export class MarketplaceManager {
   ) {}
 
   async search(options: SearchOptions): Promise<Listing[]> {
-    await this.auth.ensureLoggedIn();
-    const page = this.browser.getPage();
+    const page = await this.browser.launch();
     let url = `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(options.query)}`;
     if (options.sort === 'newest') url += '&sortBy=creation_time_descend';
     if (options.sort === 'cheapest') url += '&sortBy=price_ascend';
@@ -294,6 +293,7 @@ export class MarketplaceManager {
     await page.navigate(url).catch(cause => { throw new Failure('NAVIGATION', cause); });
     await this.browser.humanDelay();
     await assertNoLoginPrompt(page);
+    await this.auth.confirm(page);
 
     if (options.category !== undefined) {
       const label = options.category.trim().toLowerCase();
@@ -375,8 +375,7 @@ export class MarketplaceManager {
   }
 
   async getListing(id: string): Promise<Listing | null> {
-    await this.auth.ensureLoggedIn();
-    const page = this.browser.getPage();
+    const page = await this.browser.launch();
     const url = `https://www.facebook.com/marketplace/item/${id}`;
 
     await page.navigate(url).catch(cause => { throw new Failure('NAVIGATION', cause); });
@@ -384,6 +383,7 @@ export class MarketplaceManager {
 
     const currentUrl = await page.getUrl();
     await assertNoLoginPrompt(page, currentUrl);
+    await this.auth.confirm(page);
     const currentItemId = currentUrl.match(/\/marketplace\/item\/(\d+)/)?.[1];
     if (currentItemId !== id) {
       return null;

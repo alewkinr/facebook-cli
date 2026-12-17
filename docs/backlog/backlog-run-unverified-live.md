@@ -19,4 +19,12 @@ Do one signed-in pass:
 6. a batch listing
 7. one short `--watch` with `--new-only` and `--track-prices`
 
+Also check these later changes, which are verified only offline:
+
+- `search` and `listing` confirm the session on the Marketplace page itself, using the top-bar
+  account menu (`ACCOUNT_MENU` in `src/lib/auth.ts`), instead of loading the home page first.
+  A signed-out profile must fail with AUTH rather than return public results. Watch whether
+  skipping the home page raises more verification prompts.
+- `--new-only` scrolls past seen listings up to `SCAN_BUDGET` × limit cards.
+
 Record the results, and file anything broken as a separate item. Do this before more feature work.

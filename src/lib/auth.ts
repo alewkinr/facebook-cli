@@ -12,6 +12,13 @@ export async function assertNoLoginPrompt(page: BrowserPage, url = ''): Promise<
   }
 }
 
+/**
+ * Signed-in markers in Facebook's top bar, present on every page including Marketplace.
+ * Unverified live (backlog-run-unverified-live): logged-out Marketplace pages show none of them.
+ */
+const ACCOUNT_MENU = 'a[href*="/me/"], [aria-label="Your profile"], [aria-label="Account"], [aria-label="Account controls and settings"]';
+const HOME_FEED = '[role="feed"], [data-pagelet="LeftRail"], a[href*="/friends/"]';
+
 export class AuthManager {
   constructor(private readonly browser: BrowserManager = browserManager) {}
 
@@ -23,9 +30,19 @@ export class AuthManager {
     const url = await page.getUrl();
     await assertNoLoginPrompt(page, url);
     if (!/(^|\.)facebook\.com$/.test(new URL(url).hostname)
-      || !await page.getCount('a[href*="/me/"], a[href*="/friends/"], [aria-label="Account"], [aria-label="Your profile"], [role="feed"], [data-pagelet="LeftRail"]')) {
+      || !await page.getCount(`${ACCOUNT_MENU}, ${HOME_FEED}`)) {
       throw new Failure('AUTH', undefined, LOGIN_REQUIRED);
     }
+    this.browser.markAuthenticated();
+  }
+
+  /**
+   * Confirms the session on a page a command loaded anyway, sparing the home-page visit
+   * ensureLoggedIn makes. Call after navigating and after assertNoLoginPrompt.
+   */
+  async confirm(page: BrowserPage): Promise<void> {
+    if (this.browser.isAuthenticated()) return;
+    if (!await page.getCount(ACCOUNT_MENU)) throw new Failure('AUTH', undefined, LOGIN_REQUIRED);
     this.browser.markAuthenticated();
   }
 }
