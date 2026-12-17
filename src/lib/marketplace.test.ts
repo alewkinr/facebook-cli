@@ -146,7 +146,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
       expect(Object.values(page.filled)).toContain('San Francisco, CA');
       expect(page.selectedRadius).toEqual(['50']);
       expect(listings).toHaveLength(2);
-      expect(listings[0]).toMatchObject({ id: '101', title: 'Vintage Bike', price: 1250, location: 'San Francisco, CA', url: 'https://facebook.com/marketplace/item/101', postedAt: now });
+      expect(listings[0]).toMatchObject({ id: '101', title: 'Vintage Bike', price: 1250, location: 'San Francisco, CA', url: 'https://facebook.com/marketplace/item/101', scrapedAt: now.toISOString() });
       expect(listings[1]).toMatchObject({ id: '102', title: 'Desk', price: 75, currency: 'EUR', location: 'Oakland, CA' });
     } finally {
       restore();

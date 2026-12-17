@@ -1,3 +1,9 @@
+# Unreleased
+
+## Upgrade from 2.0
+
+- Listings no longer carry `postedAt`, which always held the scrape time rather than the posting time. Read `scrapedAt` (an ISO string) for when the CLI saw the listing. Markdown output drops its "Posted" line.
+
 # 2.0.0
 
 ## Upgrade from 1.x

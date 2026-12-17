@@ -174,7 +174,7 @@ JSON goes to stdout. Pass `--format json` explicitly in automation.
       "images": [],
       "seller": { "id": "", "name": "Unknown" },
       "url": "https://facebook.com/marketplace/item/123456",
-      "postedAt": "2026-12-17T10:00:00.000Z"
+      "scrapedAt": "2026-12-17T10:00:00.000Z"
     }
   ]
 }
@@ -183,7 +183,7 @@ JSON goes to stdout. Pass `--format json` explicitly in automation.
 Know the current limits of the data:
 
 - Search results never include images or the seller. Fetch `listing` for those.
-- `postedAt` is the time of the scrape, not when the item was listed.
+- `scrapedAt` is when the CLI read the listing. When it was posted is not scraped yet.
 - Missing values appear as `null` (`title`, `price`) or as placeholder strings such as
   `Unknown Location` and `Unknown Seller`.
 - Currency is detected only from `$` and `€` and defaults to EUR.
@@ -198,7 +198,6 @@ Know the current limits of the data:
 - **Price:** $200 USD
 - **Location:** San Francisco, CA
 - **Seller:** Unknown
-- **Posted:** 12/17/2026
 - **URL:** https://facebook.com/marketplace/item/123456
 ```
 

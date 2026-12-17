@@ -30,7 +30,6 @@ export function toMarkdownListings(listings: any[]): string {
     markdown += `- **Price:** ${listing.price === null ? "Unknown" : (listing.currency === "USD" ? "$" : "") + listing.price + " " + listing.currency}\n`;
     markdown += `- **Location:** ${listing.location}\n`;
     markdown += `- **Seller:** ${listing.seller?.name || 'Unknown'}\n`;
-    markdown += `- **Posted:** ${listing.postedAt ? new Date(listing.postedAt).toLocaleDateString() : 'Unknown'}\n`;
     markdown += `- **URL:** ${listing.url}\n`;
     if (listing.description) {
       markdown += `- **Description:** ${listing.description.substring(0, 200)}${listing.description.length > 200 ? '...' : ''}\n`;

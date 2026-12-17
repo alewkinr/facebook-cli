@@ -14,7 +14,8 @@ export interface Listing {
     rating?: number;
   };
   url: string;
-  postedAt: Date;
+  /** ISO time the CLI read this listing. Marketplace posting time is not scraped. */
+  scrapedAt: string;
   category?: string;
   condition?: string;
 }

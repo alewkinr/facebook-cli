@@ -67,7 +67,7 @@ Search JSON has this top-level shape:
       "images": [],
       "seller": { "id": "", "name": "Unknown" },
       "url": "https://facebook.com/marketplace/item/123456",
-      "postedAt": "2026-08-03T12:00:00.000Z"
+      "scrapedAt": "2026-08-03T12:00:00.000Z"
     }
   ]
 }

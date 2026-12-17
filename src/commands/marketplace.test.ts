@@ -17,7 +17,7 @@ const listing: Listing = {
   images: [],
   seller: { id: '7', name: 'Alex' },
   url: 'https://facebook.com/marketplace/item/123',
-  postedAt: new Date('2026-09-07T12:00:00.000Z'),
+  scrapedAt: '2026-09-07T12:00:00.000Z',
 };
 
 const searchFlags: SearchCommandFlags = {
@@ -85,7 +85,7 @@ describe('Marketplace command handlers', () => {
       dependencies.browser,
     );
 
-    expect(JSON.parse(output[0]!)).toEqual({ listings: [{ ...listing, postedAt: listing.postedAt.toISOString() }] });
+    expect(JSON.parse(output[0]!)).toEqual({ listings: [listing] });
     expect(dependencies.state.headless).toEqual([false]);
     expect(dependencies.state.closed).toBe(1);
     expect(process.exitCode).toBe(0);

@@ -68,7 +68,7 @@ describe('Utils', () => {
           images: ['http://example.com/img1.jpg'],
           seller: { id: '456', name: 'John Doe' },
           url: 'https://facebook.com/marketplace/item/123',
-          postedAt: new Date('2026-01-15'),
+          scrapedAt: '2026-01-15T00:00:00.000Z',
         },
       ];
 
@@ -78,6 +78,7 @@ describe('Utils', () => {
       expect(markdown).toContain('$150');
       expect(markdown).toContain('San Francisco, CA');
       expect(markdown).toContain('John Doe');
+      expect(markdown).not.toContain('Posted');
     });
 
     test('should handle empty listings', () => {

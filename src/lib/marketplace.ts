@@ -119,7 +119,7 @@ function normalizeSearchCard(snapshot: SearchCardSnapshot, now: Date): Listing |
     images: [],
     seller: { id: '', name: 'Unknown' },
     url: `https://facebook.com${href.split('?')[0]}`,
-    postedAt: new Date(now),
+    scrapedAt: now.toISOString(),
   };
 }
 
@@ -147,7 +147,7 @@ function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string
       name: stringOrEmpty(sellerValue.name) || 'Unknown Seller',
     },
     url,
-    postedAt: new Date(now),
+    scrapedAt: now.toISOString(),
   };
 }
 
