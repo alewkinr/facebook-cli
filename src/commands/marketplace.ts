@@ -4,7 +4,7 @@ import { defineCommand, option } from '@bunli/core';
 import { z } from 'zod';
 import { marketplaceManager } from '../lib/marketplace';
 import { browserManager } from '../lib/browser';
-import { toMarkdownListings } from '../lib/utils';
+import { toMarkdownListings, toMarkdownResults, type ListingResult } from '../lib/utils';
 import { Failure, describeFailure, reportFailure } from '../lib/errors';
 
 export interface SearchCommandFlags {
@@ -107,7 +107,7 @@ export async function runListingCommand(
     };
     const ids = flags.id.split(',').map(id => id.trim());
     if (ids.length > 1) {
-      const results = [];
+      const results: ListingResult[] = [];
       let blocked = false;
       for (const id of ids) {
         try {
@@ -123,7 +123,7 @@ export async function runListingCommand(
         }
       }
       console.log(flags.format === 'markdown'
-        ? results.map(row => row.listing ? toMarkdownListings([row.listing]) : row.id + ': ' + row.error.message).join('\n')
+        ? toMarkdownResults(results)
         : JSON.stringify({results},null,2));
       return;
     }
@@ -132,7 +132,7 @@ export async function runListingCommand(
     if (!listing) throw new Error('Listing not found');
 
     if (flags.format === 'markdown') {
-      console.log(toMarkdownListings([listing]));
+      console.log(toMarkdownListings([listing], {heading: 'Facebook Marketplace Listing', fullDescription: true}));
     } else {
       console.log(JSON.stringify(listing, null, 2));
     }

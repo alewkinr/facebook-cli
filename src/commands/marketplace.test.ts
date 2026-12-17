@@ -154,7 +154,7 @@ describe('Marketplace command handlers', () => {
       markdownDependencies.marketplace,
       markdownDependencies.browser,
     );
-    expect(output[0]).toContain('# Facebook Marketplace Search');
+    expect(output[0]).toContain('# Facebook Marketplace Listing\n');
     expect(output[0]).toContain('Desk');
     expect(markdownDependencies.state.closed).toBe(1);
   });

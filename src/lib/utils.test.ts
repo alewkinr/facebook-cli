@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, test, expect, spyOn } from 'bun:test';
-import { randomDelay, formatDate, toMarkdownListings } from './utils';
+import { randomDelay, formatDate, formatPrice, toMarkdownListings, toMarkdownResults } from './utils';
 import type { Listing } from '../types';
 import { config } from '../config';
 
@@ -79,6 +79,40 @@ describe('Utils', () => {
       expect(markdown).toContain('San Francisco, CA');
       expect(markdown).toContain('John Doe');
       expect(markdown).not.toContain('Posted');
+    });
+
+    test('formats titles, prices, price changes and descriptions consistently', () => {
+      const base: Listing = {
+        id: '9', title: null, price: 300, currency: 'EUR', location: 'Lyon, ARA', images: [],
+        seller: { id: '', name: 'Unknown' }, url: 'https://facebook.com/marketplace/item/9',
+        scrapedAt: '2026-12-17T00:00:00.000Z', description: 'x'.repeat(250),
+        priceChange: { previous: 320, since: '2026-12-10T09:00:00.000Z', delta: -20, dropped: true },
+      };
+      const preview = toMarkdownListings([base]);
+      expect(preview).toContain('## 1. Untitled listing');
+      expect(preview).toContain('**Price:** €300\n');
+      expect(preview).toContain('**Price drop:** -€20 (from €320 on 2026-12-10)');
+      expect(preview).toContain('x'.repeat(200) + '...');
+      const full = toMarkdownListings([{ ...base, title: 'Lamp' }], { heading: 'Facebook Marketplace Listing', fullDescription: true });
+      expect(full).toStartWith('# Facebook Marketplace Listing\n');
+      expect(full).toContain('\n' + 'x'.repeat(250) + '\n');
+      expect(formatPrice(45.5, 'GBP')).toBe('£45.50');
+      expect(formatPrice(80, 'CAD')).toBe('CA$80');
+      expect(formatPrice(12, 'ZZZ')).toBe('ZZZ\u00a012');
+    });
+
+    test('renders batch results as one numbered document with errors inline', () => {
+      const listing: Listing = {
+        id: '1', title: 'Desk', price: 125, currency: 'USD', location: 'Oakland, CA', images: [],
+        seller: { id: '', name: 'Alex' }, url: 'https://facebook.com/marketplace/item/1', scrapedAt: '2026-12-17T00:00:00.000Z',
+      };
+      const markdown = toMarkdownResults([
+        { id: '1', listing },
+        { id: '2', error: { code: 'MISSING', message: 'Listing not found', recovery: 'Check the listing ID and availability.' } },
+      ]);
+      expect(markdown.match(/^# /gm)).toHaveLength(1);
+      expect(markdown).toContain('## 1. Desk');
+      expect(markdown).toContain('## 2. Listing 2\n- **Error:** MISSING: Listing not found. Check the listing ID and availability.');
     });
 
     test('should handle empty listings', () => {

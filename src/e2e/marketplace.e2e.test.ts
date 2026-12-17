@@ -150,7 +150,7 @@ describe('E2E: Listing Details', () => {
     const result = await $`bun --no-env-file src/index.ts listing --id ${testListingId} --format markdown`
       .env(cliEnvironment()).text();
     
-    expect(result).toContain('# Facebook Marketplace Search');
+    expect(result).toContain('# Facebook Marketplace Listing');
     expect(result).toContain(testListingId);
     
     log('Markdown format listing details retrieved');

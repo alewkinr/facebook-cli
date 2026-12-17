@@ -191,14 +191,16 @@ Know the current limits of the data:
 - `currency` is an ISO code read from the price symbol or code (`£`, `CA$`, `zł`, `CHF`, …) and
   `null` when the price shows none. A bare `$` is reported as USD, even for other dollar currencies.
 
-`--format markdown` renders the same data for reading:
+`--format markdown` renders the same data for reading. Prices use the currency symbol (`$200`,
+`€300`, `CA$80`). `listing` prints the full description; `search` shows a 200-character preview.
+A batch `listing` renders one document with failed IDs inline.
 
 ```markdown
 # Facebook Marketplace Search
 
 ## 1. Vintage Road Bike
 - **ID:** 123456
-- **Price:** $200 USD
+- **Price:** $200
 - **Location:** San Francisco, CA
 - **Seller:** Unknown
 - **URL:** https://facebook.com/marketplace/item/123456
