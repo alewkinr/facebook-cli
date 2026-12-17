@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { lstatSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromeProfileArgs } from './chrome';
+import { chromeProfileArgs, profileInUse } from './chrome';
 
 type Chrome = { executable: string; profile: string };
 const locked = 'Facebook CLI profile is locked. Quit the dedicated Chrome instance or finish the other command and retry.';
@@ -82,7 +82,7 @@ async function launchChrome(chrome: Chrome, headed: boolean, env: NodeJS.Process
 }
 
 export async function connectChrome(chrome: Chrome, headed: boolean, env: NodeJS.ProcessEnv, portHint = 9222) {
-  const lock = lstatSync(join(chrome.profile, 'SingletonLock'), { throwIfNoEntry: false });
+  const lock = profileInUse(chrome.profile);
   const browser = lock
     ? { endpoint: await attachChrome(chrome, portHint), stop: async () => {} }
     : await launchChrome(chrome, headed, env);

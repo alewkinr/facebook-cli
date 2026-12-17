@@ -1,5 +1,5 @@
-import { accessSync, constants, existsSync, lstatSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { ensureSessionDir } from '../config';
 
@@ -25,7 +25,7 @@ function profilePaths(home: string, executable: string, allowLocked: boolean) {
       throw new Error('Refusing a symbolic link in the dedicated facebook-cli Chrome profile.');
     }
   }
-  if (!allowLocked && lstatSync(join(profile, 'SingletonLock'), { throwIfNoEntry: false })) {
+  if (!allowLocked && profileInUse(profile)) {
     throw new Error('Facebook CLI profile is locked. Quit the dedicated Chrome instance and finish other facebook-cli commands before retrying.');
   }
   ensureSessionDir(root);
@@ -43,4 +43,20 @@ export function marketplaceChrome(home = homedir(), executable = installedChrome
 
 export function chromeProfileArgs(profile: string): string[] {
   return [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check'];
+}
+
+// Let Chrome recover its own stale local lock. Never remove a lock ourselves.
+export function profileInUse(profile: string): boolean {
+  const path = join(profile, 'SingletonLock');
+  const lock = lstatSync(path, { throwIfNoEntry: false });
+  if (!lock) return false;
+  if (!lock.isSymbolicLink()) return true;
+  const match = readlinkSync(path).match(/^(.+)-([1-9]\d*)$/);
+  if (!match || match[1] !== hostname()) return true;
+  try {
+    process.kill(Number(match[2]), 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
 }

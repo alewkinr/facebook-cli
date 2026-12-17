@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, statSync, symlinkSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, lstatSync, mkdtempSync, rmSync, statSync, symlinkSync, realpathSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachChrome, connectChrome, verifyListener } from './chrome-connection';
 import { AgentBrowserAdapter, buildChildEnvironment } from './agent-browser';
@@ -89,3 +89,22 @@ test.skipIf(!available)('attach selects a fresh tab and preserves the existing b
     rmSync(home, { recursive: true, force: true });
   }
 }, 120000);
+
+test('Chrome may recover a dead local lock while live locks remain protected', () => {
+  const home = mkdtempSync(join(tmpdir(), 'facebook-cli-lock-'));
+  try {
+    for (const pid of [process.pid, 2147483647]) {
+      const prepare = () => prepareChrome(join(home, String(pid)), '/test/Chrome');
+      const root = join(home, String(pid));
+      mkdirSync(root);
+      const { profile } = prepare();
+      const lock = join(profile, 'SingletonLock');
+      symlinkSync(`${hostname()}-${pid}`, lock);
+      if (pid === process.pid) expect(prepare).toThrow('locked');
+      else expect(prepare().profile).toBe(profile);
+      expect(lstatSync(lock).isSymbolicLink()).toBe(true);
+    }
+  } finally {
+    rmSync(home, { recursive: true });
+  }
+});
