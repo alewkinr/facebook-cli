@@ -12,7 +12,8 @@ Operate the repository's browser-automation CLI for Marketplace searches and lis
 
 Run `bun install` from the repository root. Use regular Google Chrome.
 Have the user run `facebook-cli login` to complete Facebook and Google verification
-manually, then quit the dedicated Chrome instance. Login has no deadline.
+manually, then quit the dedicated Chrome instance. Login has no deadline. It then
+checks the session headlessly and exits 1 if sign-in did not stick.
 
 ## Choose an invocation
 
