@@ -56,6 +56,18 @@ test('price history records changes only and keeps a bounded series',()=>{
   expect(stored[JSON.stringify(['9','USD'])]).toHaveLength(PRICE_HISTORY_LIMIT);
 });
 
+test('a commit keeps what other searches committed after it started',()=>{
+  const state = new LocalState(root);
+  const desk = {query:'desk',limit:5};
+  const lamp = {query:'lamp',limit:5};
+  const slow = state.unseen(desk,[{id:'d1'}] as Listing[]);
+  state.unseen(lamp,[{id:'l1'}] as Listing[]).commit();
+  state.unseen(desk,[{id:'d2'}] as Listing[]).commit();
+  slow.commit();
+  expect(state.unseen(lamp,[{id:'l1'}] as Listing[]).listings).toEqual([]);
+  expect(state.unseen(desk,[{id:'d1'},{id:'d2'}] as Listing[]).listings).toEqual([]);
+});
+
 test('seen IDs are capped, forgetting listings no longer returned first',()=>{
   const state = new LocalState(root);
   const options = {query:'lamp',limit:20};

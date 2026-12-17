@@ -253,7 +253,8 @@ and closes only that tab.
 
 Run one command at a time. If the profile is locked, quit the dedicated Chrome instance
 and wait for other commands to finish. Leave Chrome's lock files intact. Local JSON
-files also assume one writer at a time.
+files are not locked: searches running in parallel keep each other's seen IDs, but two
+commands saving at the same instant can still lose one update.
 
 Set `FACEBOOK_SLOW_MO` to add a delay in milliseconds between browser steps.
 

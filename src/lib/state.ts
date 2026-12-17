@@ -80,7 +80,8 @@ export class LocalState {
   }
 
   unseen(options: Filters, rows: Listing[], reset = false) {
-    const data = this.read('seen',z.record(z.string(),z.array(z.string())));
+    const schema = z.record(z.string(),z.array(z.string()));
+    const data = this.read('seen',schema);
     // Zod normalizes property order. Changing the page size keeps the same identity.
     const key = JSON.stringify({...filters.parse(options),limit:undefined});
     const ids = new Set(reset ? [] : data[key]);
@@ -90,10 +91,16 @@ export class LocalState {
       returned.add(row.id);
       return true;
     });
-    // Move this run's IDs to the end, so only listings no longer returned age out of the cap.
-    for (const row of rows) { ids.delete(row.id); ids.add(row.id); }
-    const remembered = [...ids].slice(-SEEN_LIMIT);
-    return { listings, commit: () => this.write('seen',{...data,[key]:remembered}) };
+    const commit = () => {
+      // Re-read: other searches may have committed since this one started. Keep their keys,
+      // and IDs another run of these filters added, then move this run's IDs to the end so
+      // only listings no longer returned age out of the cap.
+      const fresh = this.read('seen',schema);
+      const merged = new Set(reset ? ids : [...(fresh[key] ?? []),...ids]);
+      for (const row of rows) { merged.delete(row.id); merged.add(row.id); }
+      this.write('seen',{...fresh,[key]:[...merged].slice(-SEEN_LIMIT)});
+    };
+    return { listings, commit };
   }
 
   list(): Record<string, Filters> {
