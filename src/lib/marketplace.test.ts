@@ -21,6 +21,8 @@ class FakeMarketplacePage {
   readonly clicked: string[] = [];
   readonly evaluated: string[] = [];
   locationValue = '';
+  /** Whether Apply changes the page's location label and closes the dialog. */
+  locationApplies = true;
   currentUrl = 'about:blank';
   navigationError = false;
 
@@ -61,7 +63,9 @@ class FakeMarketplacePage {
     this.evaluated.push(expression);
     if (expression.includes('imgAlt')) return this.searchSnapshots as T;
     if (expression.includes('no listings found')) return this.explicitlyEmpty as T;
-    if (expression.includes('?.value')) return this.locationValue as T;
+    if (expression.includes('appliedLocation')) return (this.locationApplies
+      ? { appliedLocation: `Location: ${this.locationValue}, Within 20 mi`, dialogOpen: false }
+      : { appliedLocation: 'Location: Berkeley, California, Within 20 mi', dialogOpen: true }) as T;
     if (expression.includes('const main')) return this.details as T;
     if (expression.includes('const wanted')) return this.hasRadiusOption as T;
     if (expression.includes('const element = document.querySelector')) return this.hasSuggestions as T;
@@ -217,6 +221,18 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
     try {
       await expect(new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA' }))
         .rejects.toMatchObject({ code: 'LOCATION', message: 'Failed to set Marketplace location filter' });
+    } finally {
+      restore();
+    }
+  });
+
+  test('fails when Marketplace keeps its previous location after Apply', async () => {
+    const page = new FakeMarketplacePage([{ href: '/marketplace/item/1', text: '$5' }]);
+    page.locationApplies = false;
+    const restore = stubManagers(pageAsBrowserPage(page));
+    try {
+      await expect(new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA' }))
+        .rejects.toMatchObject({ code: 'LOCATION' });
     } finally {
       restore();
     }
@@ -403,6 +419,12 @@ test('applies location and radius through the real agent-browser adapter', async
         };
         document.querySelector('ul').appendChild(option);
       }
+      function applyLocation() {
+        document.body.dataset.applied = document.querySelector('input').value;
+        if (document.body.dataset.ignoreApply) return;
+        document.querySelector('[aria-label^="Location:"]').setAttribute('aria-label', 'Location: Los Angeles, California, Within 20 mi');
+        document.querySelector('[role="dialog"]').remove();
+      }
       function createRadiusOptions() {
         if (document.querySelector('#radius-50')) return;
         const options = document.querySelector('#radius-options');
@@ -423,7 +445,7 @@ test('applies location and radius through the real agent-browser adapter', async
         <ul></ul>
         <button role="combobox" onclick="createRadiusOptions()">Radius</button>
         <div id="radius-options"></div>
-        <div role="button" onclick="document.body.dataset.applied=document.querySelector('input').value">Apply</div>
+        <div role="button" onclick="applyLocation()">Apply</div>
       </div>
       <meta http-equiv="Content-Security-Policy" content="img-src data:">
       <a href="/marketplace/item/903"><img alt="Desk dans Los Angeles, CA" src="https://scontent.example.fbcdn.net/desk.jpg">125 USD Desk Los Angeles, CA</a>
@@ -461,6 +483,16 @@ test('applies location and radius through the real agent-browser adapter', async
     expect(listings).toHaveLength(1);
     expect(listings[0]).toMatchObject({ id: '903', price: 125, currency: 'USD', location: 'Los Angeles, CA',
       images: ['https://scontent.example.fbcdn.net/desk.jpg'] });
+
+    // When Apply leaves the dialog open and the old location in place, the search fails.
+    await adapter.navigate(fixtureUrl);
+    await adapter.evaluate('document.body.dataset.ignoreApply = "1"');
+    const stubborn = new Proxy(fixturePage, { get(target, key) {
+      return key === 'navigate' ? async () => {} : Reflect.get(target, key);
+    }});
+    fixtureBrowser.launch = async () => stubborn;
+    await expect(new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'ignored', location: 'Los Angeles, CA', limit: 1 }))
+      .rejects.toMatchObject({ code: 'LOCATION' });
   } finally {
     await adapter.close();
   }

@@ -31,13 +31,13 @@ Pass `--format json` in automation. Results go to stdout; failures go to stderr 
 ## Search
 
 ```bash
-facebook-cli search --query "standing desk" --location "Oakland, CA" --radius 10 \
+facebook-cli search --query "standing desk" \
   --min-price 50 --max-price 300 --sort newest --limit 10 --exclude "wanted,parts" --format json
 ```
 
 - `--query`, `-q`: search text; required unless `--run` supplies it.
-- `--location`, `-l`: a place picked from Marketplace's location dialog; `--radius`, `-r`: miles,
-  mapped to the nearest radius offered.
+- `--location`, `-l`, and `--radius`, `-r`: currently fail with `LOCATION` on Facebook's latest
+  location dialog. Omit them; results then come from the account's own Marketplace location.
 - `--min-price`, `--max-price`: sent to Marketplace and rechecked locally. Unknown prices are
   excluded by any bound.
 - `--category`: the exact visible category label; fails with `CATEGORY` if not available.

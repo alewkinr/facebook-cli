@@ -11,6 +11,17 @@ const RADIUS_SELECT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} select`;
 // The radius control is a combobox that is not the location text input: a <label> reading
 // "Radius 20 miles" on current layouts, a <button> on older ones.
 const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} [role="combobox"]:not(input)`;
+// The results header's location button names the place and radius in effect, e.g. "Location:
+// Oakland, California, Within 1 mi". It and a closed dialog are the only proof a location applied.
+const APPLIED_LOCATION_EXPRESSION = `(() => {
+  const button = Array.from(document.querySelectorAll('[role="button"]'))
+    .find((element) => /^(?:location|lieu|localisation)\\s*:/i.test(element.getAttribute('aria-label') || ''));
+  return {
+    appliedLocation: button ? button.getAttribute('aria-label') : null,
+    dialogOpen: Boolean(document.querySelector(${JSON.stringify(LOCATION_DIALOG_SELECTOR)})),
+  };
+})()`;
+
 const EMPTY_RESULTS_EXPRESSION = `(() => {
   const main = document.querySelector('[role="main"]');
   if (!main) return false;
@@ -525,15 +536,17 @@ export class MarketplaceManager {
       const suggestionClicked = await page.evaluate<boolean>(clickFirstMatchExpression(suggestionSelector));
       if (!suggestionClicked) throw new Error('Marketplace location suggestion could not be selected');
 
-      const locationValue = await page.evaluate<string>(`document.querySelector(${JSON.stringify(LOCATION_INPUT_SELECTOR)})?.value || ''`);
-      if (!locationValue.toLowerCase().includes(location.toLowerCase())) {
-        throw new Error('Marketplace did not retain the selected location');
-      }
-
       if (radius !== undefined) await this.setRadiusInDialog(page, radius);
       const applied = await page.evaluate<boolean>(clickButtonByTextExpression('^(Appliquer|Apply)$', LOCATION_DIALOG_SELECTOR));
       if (!applied) throw new Error('Marketplace location apply button not found');
       await this.browser.humanDelay(3000);
+
+      // The input only echoes what was typed, so check what the page says is now in effect.
+      const city = location.split(',')[0]!.trim().toLowerCase();
+      const state = await page.evaluate<{ appliedLocation: string | null; dialogOpen: boolean }>(APPLIED_LOCATION_EXPRESSION);
+      if (state.dialogOpen || !state.appliedLocation?.toLowerCase().includes(city)) {
+        throw new Error('Marketplace kept its previous location');
+      }
     } catch (error) {
       throw new Failure('LOCATION', error, 'Failed to set Marketplace location filter');
     }

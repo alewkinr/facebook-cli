@@ -70,7 +70,7 @@ facebook-cli search \
 | Option | Description |
 | --- | --- |
 | `--query`, `-q` | Search text. Required unless `--run` supplies it. |
-| `--location`, `-l` | Location picked from Marketplace's location dialog. |
+| `--location`, `-l` | Location picked from Marketplace's location dialog. Currently fails with `LOCATION` on Facebook's latest dialog; omit it to search the account's own Marketplace location. |
 | `--radius`, `-r` | Radius in miles, mapped to the nearest radius Marketplace offers (miles or km). |
 | `--min-price`, `--max-price` | Price bounds, sent to Marketplace and rechecked locally. |
 | `--category` | Exact visible Marketplace category label. |
