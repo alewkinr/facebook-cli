@@ -2,43 +2,34 @@
 worth: yes
 added: 2026-12-17
 ---
-# the Dec 16 backlog run was never verified against live Marketplace
+# some changes are still verified only offline
 
-`docs/backlog-run-20261216.md` reports about 20 commits verified only against offline fixtures: price
-bounds in the URL, scroll collection, category verification, sort, error codes, doctor, batch
-listings, saved searches, new-only, price tracking and watch. Category labels and the sort URL
-parameters are explicitly called unverified.
+A signed-in live pass on 2026-12-18 (about 16 page loads, no verification prompt) confirmed:
 
-Do one signed-in pass:
+- `doctor`: all stages ok. Card coverage on the Marketplace page was title 1, price 1, location
+  1, image 0.9 over 10 cards, so the 50% warning threshold sits well below it, and the card-piece
+  parser reads real US cards.
+- `search` with `--location`, `--min-price`, `--max-price`, `--sort cheapest|newest`, `--limit`
+  and `--category` with a visible label ("Office Supplies"). "Furniture" correctly fails with
+  CATEGORY because the page doesn't offer it.
+- The Marketplace-page session check (`ACCOUNT_MENU`) passes when signed in.
+- Batch `listing` with an ID and an item URL: price, currency, place, seller, images and
+  descriptions; `status` is `null` for available items.
+- `--exclude` fills the list past skipped titles.
+- `--watch` with `--reset-seen` and `--track-prices`: the second poll returned five new listings
+  past the seen ones (`SCAN_BUDGET`), `priceDrops` is present, Ctrl-C exits 130.
 
-1. `doctor`
-2. a search with each filter
-3. `--sort newest|cheapest`
-4. `--category`
-5. `--location` with `--radius`
-6. a batch listing
-7. one short `--watch` with `--new-only` and `--track-prices`
+It found and fixed two bugs: the radius control is now a `<label role="combobox">` covered by
+the place suggestions, and an item link in the top bar's Notifications panel was returned as a
+search result.
 
-Also check these later changes, which are verified only offline:
+Still unverified:
 
-- `search` and `listing` confirm the session on the Marketplace page itself, using the top-bar
-  account menu (`ACCOUNT_MENU` in `src/lib/auth.ts`), instead of loading the home page first.
-  A signed-out profile must fail with AUTH rather than return public results. Watch whether
-  skipping the home page raises more verification prompts.
-- `--new-only` scrolls past seen listings up to `SCAN_BUDGET` × limit cards.
-- `doctor` reports card field coverage on the Marketplace page. Record the real numbers and
-  check that the 50% warning threshold (`COVERAGE_WARNING`) sits well below them.
-- `listing` presses a "See more" control to expand long descriptions (`EXPAND_DESCRIPTION_EXPRESSION`).
-  Capture a long-description page: check that the control is a `role="button"` matching the guard,
-  that the full text appears, and that no other control is pressed.
-- `listing` reads a standalone Sold/Pending (Vendu/En attente) label between the title and the
-  first related item as `status`. Open a sold and a pending listing and check the label's wording
-  and position, and that an available listing gives `null`.
-- Search cards are read from their innermost text elements in page order: prices, then title,
-  then place, then mileage. Check a US, a UK and a French result page: titles and places must be
-  correct, and doctor's title and location coverage must not drop. If cards add badges before the
-  title, the title shifts to the badge.
-- `search --exclude` skips listings by title words during the scrape; check that skipped listings
-  are replaced by further results rather than shortening the list.
-
-Record the results, and file anything broken as a separate item. Do this before more feature work.
+1. `--radius`: 10 miles from Oakland returned Belmont, about 25 miles away. Check whether the
+   chosen option is applied, for example by reading the dialog's radius label after Apply.
+2. "See more" expansion (`EXPAND_DESCRIPTION_EXPRESSION`): the listings fetched had none. Use a
+   listing whose description is visibly truncated.
+3. `status`: open a sold and a pending listing and check the label's wording and position.
+4. Non-US cards: run a UK and a French result page and check titles and places. Setting
+   `--location` there may change the account's saved Marketplace location.
+5. A signed-out profile must fail with AUTH rather than return public results.

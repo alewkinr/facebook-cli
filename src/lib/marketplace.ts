@@ -8,7 +8,9 @@ const RESULTS_SELECTOR = `[role="main"] ${SEARCH_CARD_SELECTOR}`;
 const LOCATION_DIALOG_SELECTOR = 'div[role="dialog"]:is([aria-label*="location" i],[aria-label*="lieu" i],[aria-label*="localisation" i])';
 const LOCATION_INPUT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} input[role="combobox"]`;
 const RADIUS_SELECT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} select`;
-const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} button[role="combobox"]`;
+// The radius control is a combobox that is not the location text input: a <label> reading
+// "Radius 20 miles" on current layouts, a <button> on older ones.
+const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} [role="combobox"]:not(input)`;
 const EMPTY_RESULTS_EXPRESSION = `(() => {
   const main = document.querySelector('[role="main"]');
   if (!main) return false;
@@ -250,7 +252,9 @@ const EXPAND_DESCRIPTION_EXPRESSION = `(() => {
   return true;
 })()`;
 
-const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(${JSON.stringify(SEARCH_CARD_SELECTOR)})).map((link) => ({
+// Item links in the top bar's notifications panel or other dialogs are not search results.
+const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(${JSON.stringify(SEARCH_CARD_SELECTOR)}))
+  .filter((link) => !link.closest('[role="dialog"], [role="banner"]')).map((link) => ({
   href: link.getAttribute('href') || '',
   text: link.textContent || '',
   imgAlt: link.querySelector('img')?.getAttribute('alt') || null,
@@ -549,7 +553,15 @@ export class MarketplaceManager {
     }
 
     if (await page.getCount(RADIUS_BUTTON_SELECTOR) > 0) {
-      await page.click(RADIUS_BUTTON_SELECTOR);
+      // The place suggestions stay open over the control after one is picked, so a pointer click
+      // would land on them. Click the control itself.
+      const opened = await page.evaluate<boolean>(`(() => {
+        const control = document.querySelector(${JSON.stringify(RADIUS_BUTTON_SELECTOR)});
+        if (!control) return false;
+        control.click();
+        return true;
+      })()`);
+      if (!opened) throw new Error('Marketplace radius control could not be opened');
       await this.browser.humanDelay(1000);
       // Options are labelled in kilometers or miles depending on the account; pick the nearest.
       const clicked = await page.evaluate<boolean>(`(() => {

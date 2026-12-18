@@ -53,7 +53,7 @@ class FakeMarketplacePage {
     if (selector.includes('/marketplace/item/') || selector === '[role="main"]') return this.hasResults ? 1 : 0;
     if (selector.includes('[role="option"]') || selector.includes('ul li')) return this.hasSuggestions ? 1 : 0;
     if (selector.includes('select')) return this.radiusControl === 'select' ? 1 : 0;
-    if (selector.includes('button[role="combobox"]')) return this.radiusControl === 'button' ? 1 : 0;
+    if (selector.includes('[role="combobox"]:not(input)')) return this.radiusControl === 'button' ? 1 : 0;
     return 0;
   }
 
@@ -181,7 +181,7 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
 
     try {
       await new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 50 });
-      expect(page.clicked.some(s => s.endsWith(' button[role="combobox"]'))).toBe(true);
+      expect(page.evaluated.some(s => s.includes('[role=\\"combobox\\"]:not(input)') && s.includes('control.click()'))).toBe(true);
       expect(page.evaluated.some((expression) => expression.includes('const wantedKm = 80.4672'))).toBe(true);
     } finally {
       restore();
@@ -592,7 +592,7 @@ test('card pieces give title and place in any format through the real agent-brow
     ${card(3, '8.500 €', 'VW Golf', 'Köln', '120K km')}
     ${card(4, 'Gratuit', 'Chaise', 'Lyon')}
     ${card(5, '$125', 'Desk')}
-  </main>`;
+  </main><div role="banner"><div role="dialog" aria-label="Notifications">${card(6, 'Unread', 'Lamp listed for $5')}</div></div>`;
   const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
   const adapter = new AgentBrowserAdapter({ session: `cards-fixture-${Date.now()}` });
   const fixturePage = new Proxy(adapter, {
@@ -610,7 +610,7 @@ test('card pieces give title and place in any format through the real agent-brow
   const fixtureAuth = { confirm: async () => undefined } as unknown as AuthManager;
   try {
     await adapter.launch();
-    const rows = await new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'x', limit: 5 });
+    const rows = await new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'x', limit: 10 });
     expect(rows.map(row => [row.title, row.location, row.price])).toEqual([
       ['Brass lamp', 'London, United Kingdom', 45],
       ['Vélo 2 roues', 'Paris, France', 1200],
