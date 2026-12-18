@@ -43,6 +43,7 @@ function renderListing(listing: Listing, index: number, fullDescription: boolean
       + ` (from ${formatAmount(previous, listing.currency)} on ${since.slice(0, 10)})\n`;
   }
   markdown += `- **Location:** ${listing.location ?? 'Unknown'}\n`;
+  if (listing.status) markdown += `- **Status:** ${listing.status === 'sold' ? 'Sold' : 'Pending'}\n`;
   markdown += `- **Seller:** ${listing.seller?.name || 'Unknown'}\n`;
   markdown += `- **URL:** ${listing.url}\n`;
   if (listing.description) {

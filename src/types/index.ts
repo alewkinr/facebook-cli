@@ -9,6 +9,11 @@ export interface Listing {
   /** null when neither the card nor the page names a place. */
   location: string | null;
   description?: string;
+  /**
+   * Listing pages only: "sold" or "pending" when the page shows that label (English or French),
+   * otherwise null. Search results leave it out.
+   */
+  status?: 'sold' | 'pending' | null;
   images: string[];
   /** null on search results, which never show one, and when a listing page names none. */
   seller: {

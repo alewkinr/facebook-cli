@@ -31,5 +31,10 @@ Also check these later changes, which are verified only offline:
 - `listing` presses a "See more" control to expand long descriptions (`EXPAND_DESCRIPTION_EXPRESSION`).
   Capture a long-description page: check that the control is a `role="button"` matching the guard,
   that the full text appears, and that no other control is pressed.
+- `listing` reads a standalone Sold/Pending (Vendu/En attente) label between the title and the
+  first related item as `status`. Open a sold and a pending listing and check the label's wording
+  and position, and that an available listing gives `null`.
+- `search --exclude` skips listings by title words during the scrape; check that skipped listings
+  are replaced by further results rather than shortening the list.
 
 Record the results, and file anything broken as a separate item. Do this before more feature work.

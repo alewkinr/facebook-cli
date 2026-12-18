@@ -61,7 +61,12 @@ interface ListingDetailsSnapshot {
   description?: unknown;
   images?: unknown;
   seller?: unknown;
+  status?: unknown;
 }
+
+const STATUS_LABELS: Record<string, 'sold' | 'pending'> = {
+  sold: 'sold', vendu: 'sold', pending: 'pending', 'en attente': 'pending',
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -172,6 +177,7 @@ function normalizeDetails(value: ListingDetailsSnapshot, id: string, url: string
     currency: parsedPrice.currency ?? (stringOrEmpty(value.currency) || null),
     location: stringOrEmpty(value.location) || null,
     description: stringOrEmpty(value.description) || undefined,
+    status: STATUS_LABELS[stringOrEmpty(value.status).toLowerCase()] ?? null,
     images,
     seller: sellerName ? { id: stringOrEmpty(sellerValue.id) || null, name: sellerName } : null,
     url,
@@ -258,6 +264,12 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
     && !element.closest(relatedItem)
     && heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) : [];
   const anchored = leaves.map((element) => element.textContent || '').find((text) => wholePrice.test(text) || isFree(text));
+  // A sold or pending label is a standalone element between the title and the first related item.
+  const firstRelated = main.querySelector(relatedItem);
+  const status = leaves
+    .filter((element) => !firstRelated || firstRelated.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING)
+    .map((element) => (element.textContent || '').trim())
+    .find((text) => /^(sold|pending|vendu|en attente)$/i.test(text)) || null;
   const scoped = main.cloneNode(true);
   scoped.querySelectorAll(relatedItem).forEach((element) => element.remove());
   const priceText = anchored?.trim() || (scoped.textContent || '').match(pricePattern)?.[0]
@@ -285,6 +297,7 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
     description,
     images: Array.from(main.querySelectorAll('img')).map((image) => image.getAttribute('src') || '').filter((src) => src.includes('fbcdn.net')).slice(0, 5),
     seller,
+    status,
   };
 })()`;
 

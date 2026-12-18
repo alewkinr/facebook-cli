@@ -235,6 +235,8 @@ Know the current limits of the data:
 - `scrapedAt` is when the CLI read the listing. When it was posted is not scraped yet.
 - Missing values are `null`: `title`, `price`, `currency`, `location`, `seller` (always `null`
   on search results) and `seller.id`. Markdown shows them as Unknown.
+- `listing` adds `status`: `"sold"` or `"pending"` when the page shows that label, otherwise
+  `null`. `null` means no label was found, not that the item is confirmed available.
 - `currency` is an ISO code read from the price symbol or code (`£`, `CA$`, `zł`, `CHF`, …) and
   `null` when the price shows none. A bare `$` is reported as USD, even for other dollar currencies.
 

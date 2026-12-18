@@ -504,6 +504,7 @@ test('maps a local listing-details fixture through the real agent-browser adapte
       description: 'Solid oak table in excellent condition with a durable finish and hardware, paid 450 € new.',
       images: ['https://static.example.fbcdn.net/table.jpg'],
       seller: { id: '42', name: 'Alex Seller' },
+      status: null,
     });
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><div role="heading" aria-level="1">Chaise</div></main>'`);
     const alternate = new Proxy(fixturePage,{get(target,key) {
@@ -512,6 +513,17 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     fixtureBrowser.launch = async () => alternate;
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({title:'Chaise',price:null,images:[]});
+    // A standalone Sold or Pending label after the title sets the status; one inside or after a
+    // related item, or inside longer text, does not.
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Bike</h1><span>40 €</span><span> Sold </span><a href="/marketplace/item/9"><span>Pending</span></a></main>'`);
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({title:'Bike',status:'sold'});
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Vélo</h1><span>En attente</span></main>'`);
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({status:'pending'});
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Desk</h1><span>Not sold yet</span><a href="/marketplace/item/9">Bed</a><span>Sold</span></main>'`);
+    expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
+      .toMatchObject({status:null});
     // Without a standalone price element, read main text but never a related item's price.
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><a href="/marketplace/item/9"><span>20 €</span></a><h1>Lamp</h1><div>Price 80 € firm</div></main>'`);
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
