@@ -477,6 +477,16 @@ export class AgentBrowserAdapter {
     await this.runner.runObservedBatch(command);
   }
 
+  async focus(selector: string): Promise<void> {
+    await this.runner.runObservedBatch([['focus', selector]]);
+  }
+
+  /** Real key presses on the focused element, in order, such as 'ArrowDown' or 'Enter'. */
+  async press(...keys: string[]): Promise<void> {
+    if (!keys.length) return;
+    await this.runner.runObservedBatch(keys.map((key) => ['press', key]));
+  }
+
   async select(selector: string, value: string): Promise<void> {
     await this.runner.runObservedBatch([['select', selector, value]]);
   }

@@ -11,6 +11,7 @@ const RADIUS_SELECT_SELECTOR = `${LOCATION_DIALOG_SELECTOR} select`;
 // The radius control is a combobox that is not the location text input: a <label> reading
 // "Radius 20 miles" on current layouts, a <button> on older ones.
 const RADIUS_BUTTON_SELECTOR = `${LOCATION_DIALOG_SELECTOR} [role="combobox"]:not(input)`;
+const APPLY_SELECTOR = `${LOCATION_DIALOG_SELECTOR} [role="button"]:is([aria-label="Apply"],[aria-label="Appliquer"])`;
 // The results header's location button names the place and radius in effect, e.g. "Location:
 // Oakland, California, Within 1 mi". It and a closed dialog are the only proof a location applied.
 const APPLIED_LOCATION_EXPRESSION = `(() => {
@@ -231,15 +232,6 @@ function clickButtonByTextExpression(pattern: string, scope = ''): string {
       regex.test(candidate.getAttribute('aria-label') || '') || regex.test(candidate.textContent || ''));
     if (!button) return false;
     button.click();
-    return true;
-  })()`;
-}
-
-function clickFirstMatchExpression(selector: string): string {
-  return `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)});
-    if (!element) return false;
-    element.click();
     return true;
   })()`;
 }
@@ -533,12 +525,14 @@ export class MarketplaceManager {
       }
       if (!hasSuggestions) throw new Error('Marketplace returned no location suggestions');
 
-      const suggestionClicked = await page.evaluate<boolean>(clickFirstMatchExpression(suggestionSelector));
-      if (!suggestionClicked) throw new Error('Marketplace location suggestion could not be selected');
+      // Facebook ignores script clicks in this dialog; only real input selects a suggestion.
+      await page.focus(LOCATION_INPUT_SELECTOR);
+      await page.press('ArrowDown', 'Enter');
+      await this.browser.humanDelay(1500);
 
       if (radius !== undefined) await this.setRadiusInDialog(page, radius);
-      const applied = await page.evaluate<boolean>(clickButtonByTextExpression('^(Appliquer|Apply)$', LOCATION_DIALOG_SELECTOR));
-      if (!applied) throw new Error('Marketplace location apply button not found');
+      if (await page.getCount(APPLY_SELECTOR) === 0) throw new Error('Marketplace location apply button not found');
+      await page.click(APPLY_SELECTOR);
       await this.browser.humanDelay(3000);
 
       // The input only echoes what was typed, so check what the page says is now in effect.
@@ -566,30 +560,26 @@ export class MarketplaceManager {
     }
 
     if (await page.getCount(RADIUS_BUTTON_SELECTOR) > 0) {
-      // The place suggestions stay open over the control after one is picked, so a pointer click
-      // would land on them. Click the control itself.
-      const opened = await page.evaluate<boolean>(`(() => {
-        const control = document.querySelector(${JSON.stringify(RADIUS_BUTTON_SELECTOR)});
-        if (!control) return false;
-        control.click();
-        return true;
-      })()`);
-      if (!opened) throw new Error('Marketplace radius control could not be opened');
+      // Script clicks don't register here, so open the list and choose by keyboard: Home, then
+      // ArrowDown to the option nearest the requested distance, then Enter.
+      await page.focus(RADIUS_BUTTON_SELECTOR);
+      await page.press('Enter');
       await this.browser.humanDelay(1000);
       // Options are labelled in kilometers or miles depending on the account; pick the nearest.
-      const clicked = await page.evaluate<boolean>(`(() => {
+      const index = await page.evaluate<number>(`(() => {
         const wantedKm = ${JSON.stringify(requestedKilometers)};
-        const options = Array.from(document.querySelectorAll('[role="option"]')).map((option) => {
+        const options = Array.from(document.querySelectorAll('[role="option"]')).map((option, index) => {
           const match = (option.textContent || '').match(/(\\d+(?:[.,]\\d+)?)\\s*(km|kilomètres|kilometers?|mi|miles?)\\b/i);
           if (!match) return null;
           const amount = Number(match[1].replace(',', '.'));
-          return { option, km: /^mi/i.test(match[2]) ? amount * 1.609344 : amount };
+          return { index, km: /^mi/i.test(match[2]) ? amount * 1.609344 : amount };
         }).filter(Boolean);
-        if (!options.length) return false;
-        options.sort((a, b) => Math.abs(a.km - wantedKm) - Math.abs(b.km - wantedKm))[0].option.click();
-        return true;
+        if (!options.length) return -1;
+        return options.sort((a, b) => Math.abs(a.km - wantedKm) - Math.abs(b.km - wantedKm))[0].index;
       })()`);
-      if (!clicked) throw new Error(`No radius option found near ${radius} mi`);
+      if (index < 0) throw new Error(`No radius option found near ${radius} mi`);
+      await page.press('Home', ...Array<string>(index).fill('ArrowDown'), 'Enter');
+      await this.browser.humanDelay(1000);
       return;
     }
 

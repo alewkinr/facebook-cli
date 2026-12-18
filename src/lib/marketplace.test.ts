@@ -19,6 +19,8 @@ class FakeMarketplacePage {
   readonly selectedRadius: string[] = [];
   readonly filled: Record<string, string> = {};
   readonly clicked: string[] = [];
+  readonly focused: string[] = [];
+  readonly pressed: string[] = [];
   readonly evaluated: string[] = [];
   locationValue = '';
   /** Whether Apply changes the page's location label and closes the dialog. */
@@ -56,6 +58,7 @@ class FakeMarketplacePage {
     if (selector.includes('[role="option"]') || selector.includes('ul li')) return this.hasSuggestions ? 1 : 0;
     if (selector.includes('select')) return this.radiusControl === 'select' ? 1 : 0;
     if (selector.includes('[role="combobox"]:not(input)')) return this.radiusControl === 'button' ? 1 : 0;
+    if (selector.includes('aria-label="Apply"')) return 1;
     return 0;
   }
 
@@ -67,7 +70,7 @@ class FakeMarketplacePage {
       ? { appliedLocation: `Location: ${this.locationValue}, Within 20 mi`, dialogOpen: false }
       : { appliedLocation: 'Location: Berkeley, California, Within 20 mi', dialogOpen: true }) as T;
     if (expression.includes('const main')) return this.details as T;
-    if (expression.includes('const wanted')) return this.hasRadiusOption as T;
+    if (expression.includes('const wanted')) return (this.hasRadiusOption ? 0 : -1) as T;
     if (expression.includes('const element = document.querySelector')) return this.hasSuggestions as T;
     return true as T;
   }
@@ -79,6 +82,14 @@ class FakeMarketplacePage {
 
   async click(selector: string): Promise<void> {
     this.clicked.push(selector);
+  }
+
+  async focus(selector: string): Promise<void> {
+    this.focused.push(selector);
+  }
+
+  async press(...keys: string[]): Promise<void> {
+    this.pressed.push(...keys);
   }
 
   async select(_selector: string, value: string): Promise<void> {
@@ -185,7 +196,8 @@ describe('MarketplaceManager with adapter-shaped page doubles', () => {
 
     try {
       await new MarketplaceManager().search({ query: 'desk', location: 'Oakland, CA', radius: 50 });
-      expect(page.evaluated.some(s => s.includes('[role=\\"combobox\\"]:not(input)') && s.includes('control.click()'))).toBe(true);
+      expect(page.focused.some(s => s.endsWith(' [role="combobox"]:not(input)'))).toBe(true);
+      expect(page.pressed).toContain('Home');
       expect(page.evaluated.some((expression) => expression.includes('const wantedKm = 80.4672'))).toBe(true);
     } finally {
       restore();
@@ -406,18 +418,44 @@ test('recognizes an explicit empty-result page through the real agent-browser ad
 test('applies location and radius through the real agent-browser adapter', async () => {
   const html = `<!doctype html>
     <script>
+      // Like Facebook's dialog, the options react to real keys only; script clicks do nothing.
       function createLocationOption() {
         if (document.querySelector('#location-option')) return;
         const option = document.createElement('li');
         option.id = 'location-option';
         option.setAttribute('role', 'option');
         option.textContent = 'Los Angeles, CA';
-        option.onclick = () => {
-          document.querySelector('input').value = 'Los Angeles, CA';
-          document.body.dataset.suggestion = 'clicked';
-          option.remove();
-        };
         document.querySelector('ul').appendChild(option);
+      }
+      function placeKey(event) {
+        const option = document.querySelector('#location-option');
+        if (event.key === 'ArrowDown' && option) option.setAttribute('aria-selected', 'true');
+        if (event.key === 'Enter' && option && option.getAttribute('aria-selected') === 'true') {
+          event.target.value = 'Los Angeles, California';
+          document.body.dataset.suggestion = 'selected';
+          option.remove();
+        }
+      }
+      let radiusIndex = -1;
+      function radiusKey(event) {
+        const options = document.querySelector('#radius-options');
+        if (!options.children.length) {
+          if (event.key !== 'Enter') return;
+          for (const radius of ['500', '50', '20']) {
+            const option = document.createElement('div');
+            option.dataset.radius = radius;
+            option.setAttribute('role', 'option');
+            option.textContent = {500: '500 km', 50: '50 kilomètres', 20: '20 miles'}[radius];
+            options.appendChild(option);
+          }
+          return;
+        }
+        if (event.key === 'Home') radiusIndex = 0;
+        if (event.key === 'ArrowDown') radiusIndex += 1;
+        if (event.key === 'Enter') {
+          document.body.dataset.radius = options.children[radiusIndex].dataset.radius;
+          options.replaceChildren();
+        }
       }
       function applyLocation() {
         document.body.dataset.applied = document.querySelector('input').value;
@@ -425,27 +463,15 @@ test('applies location and radius through the real agent-browser adapter', async
         document.querySelector('[aria-label^="Location:"]').setAttribute('aria-label', 'Location: Los Angeles, California, Within 20 mi');
         document.querySelector('[role="dialog"]').remove();
       }
-      function createRadiusOptions() {
-        if (document.querySelector('#radius-50')) return;
-        const options = document.querySelector('#radius-options');
-        for (const radius of ['500', '50', '20']) {
-          const option = document.createElement('div');
-          option.id = 'radius-' + radius;
-          option.setAttribute('role', 'option');
-          option.textContent = {500: '500 km', 50: '50 kilomètres', 20: '20 miles'}[radius];
-          option.onclick = () => { document.body.dataset.radius = radius; };
-          options.appendChild(option);
-        }
-      }
     </script>
     <main role="main">
       <div role="button" aria-label="Location: Berkeley, Within 20 mi">Berkeley · Within 20 mi</div>
       <div role="dialog" aria-label="Change location">
-        <input role="combobox" onclick="createLocationOption()">
+        <input role="combobox" oninput="createLocationOption()" onkeydown="placeKey(event)">
         <ul></ul>
-        <button role="combobox" onclick="createRadiusOptions()">Radius</button>
+        <label role="combobox" tabindex="0" onkeydown="radiusKey(event)">Radius 20 miles</label>
         <div id="radius-options"></div>
-        <div role="button" onclick="applyLocation()">Apply</div>
+        <div role="button" aria-label="Apply" onclick="applyLocation()">Apply</div>
       </div>
       <meta http-equiv="Content-Security-Policy" content="img-src data:">
       <a href="/marketplace/item/903"><img alt="Desk dans Los Angeles, CA" src="https://scontent.example.fbcdn.net/desk.jpg">125 USD Desk Los Angeles, CA</a>
@@ -479,7 +505,7 @@ test('applies location and radius through the real agent-browser adapter', async
     );
 
     // 25 mi is 40.2 km: 20 miles (32.2 km) is nearer than 50 km, so mile labels are understood.
-    expect(state).toEqual({ suggestion: 'clicked', radius: '20', applied: 'Los Angeles, CA' });
+    expect(state).toEqual({ suggestion: 'selected', radius: '20', applied: 'Los Angeles, California' });
     expect(listings).toHaveLength(1);
     expect(listings[0]).toMatchObject({ id: '903', price: 125, currency: 'USD', location: 'Los Angeles, CA',
       images: ['https://scontent.example.fbcdn.net/desk.jpg'] });

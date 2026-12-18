@@ -22,8 +22,8 @@ A signed-in live pass on 2026-12-18 (about 16 page loads, no verification prompt
 
 It found and fixed two bugs: the radius control is now a `<label role="combobox">` covered by
 the place suggestions, and an item link in the top bar's Notifications panel was returned as a
-search result. A second pass found that `--location` and `--radius` are never applied at all;
-that is filed as [[location-filter-not-applied]].
+search result. A second pass found that `--location` and `--radius` were never applied; they
+now select by keyboard, and a 1-mile Oakland search returned only Oakland listings.
 
 Still unverified:
 
@@ -36,5 +36,6 @@ Still unverified:
    session, and the CLI correctly returned an empty list. Space live checks over days, and treat
    an empty result during a session as possible throttling, as the README already warns.
 2. `status`: open a sold and a pending listing and check the label's wording and position.
-3. Non-US cards: check titles and places on a UK and a French result page. This needs a working
-   `--location` (see [[location-filter-not-applied]]) or an account based there.
+3. Non-US cards: check titles and places on a UK and a French result page, for example with
+   `--location "London, UK"` and `--location "Paris, France"`. Facebook may keep the last
+   location on the account, so finish with the account's usual place.
