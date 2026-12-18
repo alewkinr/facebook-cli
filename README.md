@@ -74,6 +74,7 @@ facebook-cli search \
 | `--radius`, `-r` | Radius in miles, mapped to the nearest radius Marketplace offers (miles or km). |
 | `--min-price`, `--max-price` | Price bounds, sent to Marketplace and rechecked locally. |
 | `--category` | Exact visible Marketplace category label. |
+| `--exclude` | Comma-separated words or phrases; listings whose title contains one as a whole word (any case) are skipped and don't count toward `--limit`. |
 | `--sort` | `newest` or `cheapest`. Default follows Marketplace. |
 | `--limit` | Maximum results (default 20). |
 | `--format` | `json` (default) or `markdown`. |

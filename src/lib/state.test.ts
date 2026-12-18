@@ -103,3 +103,12 @@ test('history compares known observations only in matching currency',()=>{
   expect(state.observe({...item,currency:'EUR',price:10}).priceChange).toBeUndefined();
   expect(new LocalState(root).observe({...item,price:20}).priceChange).toMatchObject({delta:-5,dropped:true});
 });
+
+test('excluded words are saved but keep the seen history of the search',()=>{
+  const state = new LocalState(root);
+  state.put('desk',{query:'desk',exclude:['case']});
+  expect(state.get('desk').exclude).toEqual(['case']);
+  const row = {id:'1'} as Listing;
+  state.unseen({query:'desk',limit:20},[row]).commit();
+  expect(state.seenIds({query:'desk',limit:20,exclude:['case','wanted']})).toEqual(new Set(['1']));
+});

@@ -11,6 +11,7 @@ const filters = z.object({
   category:z.string().optional(), location:z.string().optional(), radius:z.number().positive().optional(),
   'min-price':z.number().nonnegative().optional(), 'max-price':z.number().nonnegative().optional(),
   sort:z.enum(['newest','cheapest']).optional(),
+  exclude:z.array(z.string().min(1)).min(1).optional(),
 });
 export type Filters = z.infer<typeof filters>;
 
@@ -80,8 +81,9 @@ export class LocalState {
   }
 
   private seenKey(options: Filters) {
-    // Zod normalizes property order. Changing the page size keeps the same identity.
-    return JSON.stringify({...filters.parse(options),limit:undefined});
+    // Zod normalizes property order. Changing the page size or the excluded words only changes
+    // which listings are shown, so it keeps the same identity and the same seen history.
+    return JSON.stringify({...filters.parse(options),limit:undefined,exclude:undefined});
   }
 
   /** IDs already returned for these filters. */

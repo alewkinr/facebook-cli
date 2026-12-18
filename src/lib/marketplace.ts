@@ -319,6 +319,16 @@ export async function cardCoverage(page: BrowserPage, now = new Date()): Promise
   };
 }
 
+/** Whether a title contains any of the words or phrases as a whole word, ignoring case. */
+export function titleHasWord(title: string | null, words: readonly string[]): boolean {
+  if (!title || !words.length) return false;
+  const text = title.toLowerCase();
+  return words.some(word => {
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(text);
+  });
+}
+
 /** With exclude, how many times the limit of matching cards to scan before giving up. */
 export const SCAN_BUDGET = 5;
 
@@ -408,6 +418,7 @@ export class MarketplaceManager {
         seen.add(item.id);
         if (options.minPrice !== undefined && (item.price === null || item.price < options.minPrice)) continue;
         if (options.maxPrice !== undefined && (item.price === null || item.price > options.maxPrice)) continue;
+        if (titleHasWord(item.title, options.excludeWords ?? [])) continue;
         if (matches.has(item.id)) continue;
         matches.set(item.id, item);
         if (!exclude.has(item.id)) fresh++;

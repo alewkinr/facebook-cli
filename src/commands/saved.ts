@@ -7,7 +7,8 @@ type Format = 'json' | 'markdown';
 type Print = (text: string) => void;
 
 function filtersToMarkdown(name: string, filters: Filters): string {
-  const lines = Object.entries(filters).map(([key, value]) => `- **${key}:** ${value}`);
+  const lines = Object.entries(filters).map(([key, value]) =>
+    `- **${key}:** ${Array.isArray(value) ? value.join(', ') : value}`);
   return `## ${name}\n${lines.join('\n')}\n`;
 }
 

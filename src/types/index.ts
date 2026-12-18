@@ -35,6 +35,8 @@ export interface SearchOptions {
    * callers can refresh them. Scanning stops after SCAN_BUDGET × limit matching cards.
    */
   exclude?: ReadonlySet<string>;
+  /** Lowercase words or phrases; a listing whose title contains one as a whole word is skipped. */
+  excludeWords?: readonly string[];
 }
 
 export type OutputFormat = 'json' | 'markdown';

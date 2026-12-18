@@ -23,6 +23,7 @@ facebook-cli search --query <query> [options]
   --min-price       Minimum price
   --max-price       Maximum price
   --category        Exact visible Marketplace category label
+  --exclude         Comma-separated title words to skip
   --sort            newest | cheapest
   --limit           Maximum results (default: 20)
   --format          Output format: json | markdown (default: json)

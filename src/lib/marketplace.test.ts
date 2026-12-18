@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { AgentBrowserAdapter } from './agent-browser';
-import { cardCoverage, marketplaceManager, MarketplaceManager, SCAN_BUDGET } from './marketplace';
+import { cardCoverage, marketplaceManager, MarketplaceManager, SCAN_BUDGET, titleHasWord } from './marketplace';
 import { browserManager, type BrowserManager, type BrowserPage } from './browser';
 import { authManager, type AuthManager } from './auth';
 import { config } from '../config';
@@ -734,4 +734,14 @@ test('card coverage reports the share of cards with each field', async () => {
   ]);
   expect(await cardCoverage(pageAsBrowserPage(page))).toEqual({ cards: 4, title: 0.5, price: 0.75, location: 0.5, image: 0.25 });
   expect(await cardCoverage(pageAsBrowserPage(new FakeMarketplacePage([])))).toEqual({ cards: 0, title: 0, price: 0, location: 0, image: 0 });
+});
+
+test('excluded words match whole words or phrases in titles, ignoring case', () => {
+  expect(titleHasWord('Standing Desk CASE', ['case'])).toBe(true);
+  expect(titleHasWord('Bookcase, oak', ['case'])).toBe(false);
+  expect(titleHasWord('Monitor (for parts)', ['for parts'])).toBe(true);
+  expect(titleHasWord('Lamp c++ edition', ['c++'])).toBe(true);
+  expect(titleHasWord('Étagère', ['étagère'])).toBe(true);
+  expect(titleHasWord(null, ['case'])).toBe(false);
+  expect(titleHasWord('Desk', [])).toBe(false);
 });
