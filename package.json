@@ -12,6 +12,7 @@
     "dist",
     "agent-browser.json",
     "README.md",
+    "LICENSE",
     "skills/SKILL.md"
   ],
   "scripts": {

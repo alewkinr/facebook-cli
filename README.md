@@ -369,4 +369,5 @@ access, and at your own risk.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE). The original code is by
+[lotrez](https://github.com/lotrez/facebook-cli); this fork's changes are by alewkinr.
