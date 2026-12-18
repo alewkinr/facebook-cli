@@ -66,10 +66,16 @@ export async function runSearchCommand(
       ? state.unseen(filters,rows,flags['reset-seen']) : undefined;
     const visible = pending?.listings ?? rows;
     const listings = flags['track-prices'] ? visible.map(row => state.observe(row)) : visible;
+    // New-only hides listings shown before. With price tracking, report the ones whose price fell.
+    const shown = new Set(visible.map(row => row.id));
+    const priceDrops = pending && flags['track-prices']
+      ? rows.filter(row => !shown.has(row.id)).map(row => state.observe(row)).filter(row => row.priceChange?.dropped)
+      : undefined;
     if (flags.format === 'markdown') {
-      console.log(toMarkdownListings(listings));
+      console.log(toMarkdownListings(listings)
+        + (priceDrops?.length ? '\n' + toMarkdownListings(priceDrops, { heading: 'Price drops' }) : ''));
     } else {
-      console.log(JSON.stringify({ listings }, null, 2));
+      console.log(JSON.stringify(priceDrops ? { listings, priceDrops } : { listings }, null, 2));
     }
     pending?.commit();
     return undefined;

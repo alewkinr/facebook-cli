@@ -172,7 +172,10 @@ facebook-cli search --run desks --watch 300 \
   | while read -r line; do notify-send Marketplace "$line"; done
 ```
 
-Passing the text as an argument keeps quotes in titles from breaking the alert.
+Passing the text as an argument keeps quotes in titles from breaking the alert. To be alerted
+to price drops on listings the watch already reported, add `--track-prices` and select
+`.priceDrops[] | "\(.title // "Untitled") now \(.price) \(.currency // "")"` instead (see
+[Price tracking](#price-tracking)).
 
 ### Price tracking
 
@@ -185,6 +188,11 @@ previous price was first seen and `delta` is 0 for an unchanged price:
 ```json
 "priceChange": { "previous": 220, "since": "2026-12-10T09:00:00.000Z", "delta": -20, "dropped": true }
 ```
+
+With `--new-only` or `--watch`, listings shown before are left out of `listings`. Adding
+`--track-prices` also records their prices, and the ones whose price fell are listed in a separate
+`priceDrops` array (a "Price drops" section in Markdown). Only seen listings that the search
+reached are checked, so a drop beyond the scanned results is not reported.
 
 ### doctor
 

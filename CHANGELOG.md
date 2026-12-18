@@ -23,6 +23,7 @@
 - `listing` expands a description collapsed behind "See more" before reading it.
 - `doctor` reports the share of Marketplace cards with a title, price, location and image, and warns when title or price coverage drops below half, a sign of layout drift.
 - `--watch` keeps polling through network, browser and page failures, stopping after `--max-failures` in a row (default 3). Verification prompts and other failures still end it at once.
+- `search --new-only` (and `--watch`) with `--track-prices` reports listings already shown whose price dropped in a separate `priceDrops` array.
 - Search cards read title, price and place from the card's separate text elements, so places without a US-style state code ("Paris, France", "Köln") and titles after a leading currency symbol are recognized. Cards that can't be split report `null` instead of a price or title as the place. Listing pages accept any "Place, Region" location.
 - `listing` reports `status: "sold" | "pending" | null` from the page's Sold or Pending label (English or French).
 - `search` and `saved add` accept `--exclude case,wanted` to skip listings by title words; skipped listings don't use up `--limit` or get marked seen.

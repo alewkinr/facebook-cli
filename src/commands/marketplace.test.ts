@@ -232,6 +232,34 @@ test('--new-only excludes seen IDs from the limit and still refreshes them',asyn
   } finally { rmSync(root,{recursive:true,force:true}); }
 });
 
+test('--new-only with --track-prices reports seen listings whose price dropped',async()=>{
+  const root = mkdtempSync(join(tmpdir(),'fb-drops-'));
+  try {
+    const state = new LocalState(root);
+    const deps = commandDependencies();
+    const polls = [
+      [{...listing,id:'1',price:100}],
+      [{...listing,id:'2',price:50},{...listing,id:'1',price:80}],
+      [{...listing,id:'1',price:90},{...listing,id:'2',price:50}],
+    ];
+    let call = 0;
+    const marketplace = {...deps.marketplace, search: async () => polls[Math.min(call++, polls.length - 1)]!};
+    const flags = {...searchFlags,'new-only':true,'track-prices':true};
+    output.length = 0;
+    for (let i = 0; i < polls.length; i++) await runSearchCommand(flags,marketplace,deps.browser,state);
+    const [first, second, third] = output.map(text => JSON.parse(text));
+    expect(first.priceDrops).toEqual([]);
+    expect(second.listings.map((row: Listing) => row.id)).toEqual(['2']);
+    expect(second.priceDrops).toHaveLength(1);
+    expect(second.priceDrops[0]).toMatchObject({id:'1',price:80,priceChange:{previous:100,delta:-20,dropped:true}});
+    expect(third.listings).toEqual([]);
+    expect(third.priceDrops).toEqual([]); // a rise is not reported
+    output.length = 0;
+    await runSearchCommand({...searchFlags,'track-prices':true},marketplace,deps.browser,state);
+    expect(JSON.parse(output[0]!)).not.toHaveProperty('priceDrops');
+  } finally { rmSync(root,{recursive:true,force:true}); }
+});
+
 test('watch tolerates transient failures in a row up to the limit and stops at once on others', () => {
   const keep = watchPolicy(3);
   expect(keep('NAVIGATION')).toBe(true);
