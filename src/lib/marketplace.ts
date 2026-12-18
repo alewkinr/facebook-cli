@@ -38,7 +38,9 @@ const CURRENCY_MARKER_SOURCE = [...Object.keys(CURRENCY_SYMBOLS), ...CURRENCY_CO
 // Groups: 1 prefix marker, 2 amount, 3 amount, 4 suffix marker. Shared with the in-page detail script.
 const PRICE_SOURCE = `(?:(${CURRENCY_MARKER_SOURCE})\\s*(\\d[\\d\\s.,]*)|(\\d[\\d\\s.,]*?)\\s*(${CURRENCY_MARKER_SOURCE}))`;
 const PRICE_PATTERN = new RegExp(PRICE_SOURCE);
-const LEADING_PRICE_PATTERN = new RegExp(`^\\s*${PRICE_SOURCE}\\s*`);
+const WHOLE_PRICE_PATTERN = new RegExp(`^\\s*(?:${PRICE_SOURCE}|free|gratuit)\\s*$`, 'i');
+/** Vehicle mileage or a distance shown on a card, such as "120K km" or "5 mi". */
+const DISTANCE_PATTERN = /^\d[\d\s.,]*\s*K?\s*(?:km|mi|miles)$/i;
 
 function currencyFor(marker: string | undefined): string | null {
   if (!marker) return null;
@@ -51,6 +53,8 @@ interface SearchCardSnapshot {
   imgAlt: string | null;
   imgSrc: string | null;
   ariaLabel: string | null;
+  /** Texts of the card's innermost elements in page order: prices, title, location, mileage. */
+  parts?: string[];
 }
 
 interface ListingDetailsSnapshot {
@@ -103,9 +107,9 @@ function parsePrice(text: string): { amount: number | null; currency: string | n
 }
 
 function parseTitleAndLocation(
-  text: string,
   imgAlt: string | null,
   ariaLabel: string | null,
+  parts: string[] = [],
 ): { title: string | null; location: string | null } {
   let location: string | null = null;
   for (const candidate of [imgAlt, ariaLabel]) {
@@ -120,15 +124,14 @@ function parseTitleAndLocation(
     }
   }
 
-  const locationMatch = text.match(/([\p{L}\d][\p{L}\d\s'’.,-]*,\s*[A-Z]{2,3})(?=\d|\s*K\s*km|$)/u);
-  if (!locationMatch?.[1]) return { title: null, location };
-
-  location = locationMatch[1].trim();
-  const beforeLocation = text.slice(0, text.indexOf(location)).trim();
-  const title = beforeLocation
-    .replace(LEADING_PRICE_PATTERN, '')
-    .trim();
-  return { title: title || null, location };
+  // Cards keep price, title and location in separate elements. Prices (a current one and a
+  // struck-out original) and mileage are dropped; the title comes first, then the place, which
+  // may be "Paris, France" or "London" as well as "Oakland, CA".
+  const pieces = parts.filter(part => !WHOLE_PRICE_PATTERN.test(part) && !DISTANCE_PATTERN.test(part));
+  if (pieces.length >= 2) return { title: pieces[0]!, location: location ?? pieces[1]! };
+  // The card's flattened text has no boundary between title and place, so guessing from it
+  // returned the price or the title as the place. Report both as unknown instead.
+  return { title: null, location };
 }
 
 function normalizeSearchCard(snapshot: SearchCardSnapshot, now: Date): Listing | null {
@@ -138,11 +141,13 @@ function normalizeSearchCard(snapshot: SearchCardSnapshot, now: Date): Listing |
 
   const text = snapshot.text;
   const { title, location } = parseTitleAndLocation(
-    text,
     snapshot.imgAlt,
     snapshot.ariaLabel,
+    snapshot.parts,
   );
-  const parsedPrice = parsePrice(text);
+  // The first standalone price piece is the current price; flattened text glues words together.
+  const priceText = snapshot.parts?.find(part => WHOLE_PRICE_PATTERN.test(part)) ?? text;
+  const parsedPrice = parsePrice(priceText);
 
   return {
     id: match[1],
@@ -198,6 +203,9 @@ function assertSearchSnapshots(value: unknown): SearchCardSnapshot[] {
     imgAlt: typeof snapshot.imgAlt === 'string' ? snapshot.imgAlt : null,
     imgSrc: typeof snapshot.imgSrc === 'string' ? snapshot.imgSrc.trim() || null : null,
     ariaLabel: typeof snapshot.ariaLabel === 'string' ? snapshot.ariaLabel : null,
+    parts: Array.isArray(snapshot.parts)
+      ? snapshot.parts.filter((part): part is string => typeof part === 'string' && part.trim().length > 0).map(part => part.trim())
+      : [],
   }));
 }
 
@@ -248,6 +256,8 @@ const SEARCH_SNAPSHOT_EXPRESSION = `(() => Array.from(document.querySelectorAll(
   imgAlt: link.querySelector('img')?.getAttribute('alt') || null,
   imgSrc: link.querySelector('img')?.getAttribute('src') || null,
   ariaLabel: link.getAttribute('aria-label') || null,
+  parts: Array.from(link.querySelectorAll('*')).filter((element) => !element.children.length)
+    .map((element) => (element.textContent || '').replace(/\\s+/g, ' ').trim()).filter(Boolean),
 })))()`;
 
 const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
@@ -285,7 +295,7 @@ const DETAILS_SNAPSHOT_EXPRESSION = `(() => {
     .map(ownText)
     .filter((text) => text.length >= 50 && text.split(/\\s+/).length > 5)
     .sort((a, b) => b.length - a.length)[0];
-  const locationLink = Array.from(main.querySelectorAll('a[href*="/marketplace/"]')).map((element) => (element.textContent || '').trim()).find((text) => /[\\p{L}\\s'’-]+,\\s*[A-Z]{2,3}/u.test(text));
+  const locationLink = Array.from(main.querySelectorAll('a[href*="/marketplace/"]')).map((element) => (element.textContent || '').trim()).find((text) => /^\\p{L}[\\p{L}\\s'’.-]*,\\s*\\p{L}[\\p{L}\\s'’.-]*$/u.test(text));
   const seller = Array.from(main.querySelectorAll('a[href*="/marketplace/profile/"]')).map((element) => ({
     id: (element.getAttribute('href') || '').match(/\\/marketplace\\/profile\\/(\\d+)/)?.[1] || null,
     name: (element.textContent || '').trim(),

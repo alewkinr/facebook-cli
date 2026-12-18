@@ -11,6 +11,7 @@ type SearchSnapshot = {
   imgAlt?: string | null;
   imgSrc?: unknown;
   ariaLabel?: string | null;
+  parts?: string[];
 };
 
 class FakeMarketplacePage {
@@ -518,9 +519,9 @@ test('maps a local listing-details fixture through the real agent-browser adapte
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Bike</h1><span>40 €</span><span> Sold </span><a href="/marketplace/item/9"><span>Pending</span></a></main>'`);
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({title:'Bike',status:'sold'});
-    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Vélo</h1><span>En attente</span></main>'`);
+    await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Vélo</h1><span>En attente</span><a href="/marketplace/paris/">Paris, France</a></main>'`);
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
-      .toMatchObject({status:'pending'});
+      .toMatchObject({status:'pending',location:'Paris, France'});
     await adapter.evaluate(`document.body.innerHTML = '<main role="main"><h1>Desk</h1><span>Not sold yet</span><a href="/marketplace/item/9">Bed</a><span>Sold</span></main>'`);
     expect(await new MarketplaceManager(fixtureBrowser,fixtureAuth).getListing('777'))
       .toMatchObject({status:null});
@@ -581,6 +582,46 @@ describe('MarketplaceManager live coverage', () => {
     await expect(marketplaceManager.search({ query: 'xyznonexistent12345', limit: 5 })).resolves.toEqual([]);
   }, 120000);
 });
+
+test('card pieces give title and place in any format through the real agent-browser adapter', async () => {
+  const card = (id: number, ...spans: string[]) =>
+    `<a href="/marketplace/item/${id}"><div>${spans.map(text => `<span>${text}</span>`).join('')}</div></a>`;
+  const html = `<!doctype html><main role="main">
+    ${card(1, '£45', 'Brass lamp', 'London, United Kingdom')}
+    ${card(2, '1 200 €', '1 500 €', 'Vélo 2 roues', 'Paris, France')}
+    ${card(3, '8.500 €', 'VW Golf', 'Köln', '120K km')}
+    ${card(4, 'Gratuit', 'Chaise', 'Lyon')}
+    ${card(5, '$125', 'Desk')}
+  </main>`;
+  const fixtureUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const adapter = new AgentBrowserAdapter({ session: `cards-fixture-${Date.now()}` });
+  const fixturePage = new Proxy(adapter, {
+    get(target, property, receiver) {
+      if (property === 'navigate') return async () => target.navigate(fixtureUrl);
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as unknown as BrowserPage;
+  const fixtureBrowser = {
+    launch: async () => fixturePage,
+    humanDelay: async () => undefined,
+    humanScroll: async () => undefined,
+  } as unknown as BrowserManager;
+  const fixtureAuth = { confirm: async () => undefined } as unknown as AuthManager;
+  try {
+    await adapter.launch();
+    const rows = await new MarketplaceManager(fixtureBrowser, fixtureAuth).search({ query: 'x', limit: 5 });
+    expect(rows.map(row => [row.title, row.location, row.price])).toEqual([
+      ['Brass lamp', 'London, United Kingdom', 45],
+      ['Vélo 2 roues', 'Paris, France', 1200],
+      ['VW Golf', 'Köln', 8500],
+      ['Chaise', 'Lyon', 0],
+      [null, null, 125],
+    ]);
+  } finally {
+    await adapter.close();
+  }
+}, 120000);
 
 test('card titles split on the last English or French location connector', async () => {
   const cards = [
@@ -738,11 +779,11 @@ test('a seller without a profile ID keeps its name with a null id', async () => 
 
 test('card coverage reports the share of cards with each field', async () => {
   const page = new FakeMarketplacePage([
-    { href: '/marketplace/item/1', text: '$10 Lamp Oakland, CA', imgSrc: 'https://scontent.fbcdn.net/1.jpg' },
+    { href: '/marketplace/item/1', text: '$10LampOakland, CA', parts: ['$10', 'Lamp', 'Oakland, CA'], imgSrc: 'https://scontent.fbcdn.net/1.jpg' },
     { href: '/marketplace/item/2', text: 'Lamp' },
     { href: '/marketplace/item/1', text: '$10 Lamp Oakland, CA' },
     { href: '/marketplace/item/3', text: '$5' },
-    { href: '/marketplace/item/4', text: '$7 Chair Berkeley, CA' },
+    { href: '/marketplace/item/4', text: '$7ChairBerkeley, CA', parts: ['$7', 'Chair', 'Berkeley, CA'] },
   ]);
   expect(await cardCoverage(pageAsBrowserPage(page))).toEqual({ cards: 4, title: 0.5, price: 0.75, location: 0.5, image: 0.25 });
   expect(await cardCoverage(pageAsBrowserPage(new FakeMarketplacePage([])))).toEqual({ cards: 0, title: 0, price: 0, location: 0, image: 0 });

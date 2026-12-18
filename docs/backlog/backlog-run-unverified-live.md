@@ -34,6 +34,10 @@ Also check these later changes, which are verified only offline:
 - `listing` reads a standalone Sold/Pending (Vendu/En attente) label between the title and the
   first related item as `status`. Open a sold and a pending listing and check the label's wording
   and position, and that an available listing gives `null`.
+- Search cards are read from their innermost text elements in page order: prices, then title,
+  then place, then mileage. Check a US, a UK and a French result page: titles and places must be
+  correct, and doctor's title and location coverage must not drop. If cards add badges before the
+  title, the title shifts to the badge.
 - `search --exclude` skips listings by title words during the scrape; check that skipped listings
   are replaced by further results rather than shortening the list.
 
