@@ -28,7 +28,13 @@ that is filed as [[location-filter-not-applied]].
 Still unverified:
 
 1. "See more" expansion (`EXPAND_DESCRIPTION_EXPRESSION`): the listings fetched had none. Use a
-   listing whose description is visibly truncated.
+   listing whose description is visibly truncated. Vehicle listings are good candidates.
+
+   A third pass on 2026-12-18 stopped before this. A "honda civic" search showed 15 results in
+   one page load, then twice "No listings found for "honda civic" within 20 miles" with no item
+   links, after about 15 page loads that day. This looks like Facebook throttling an automated
+   session, and the CLI correctly returned an empty list. Space live checks over days, and treat
+   an empty result during a session as possible throttling, as the README already warns.
 2. `status`: open a sold and a pending listing and check the label's wording and position.
 3. Non-US cards: check titles and places on a UK and a French result page. This needs a working
    `--location` (see [[location-filter-not-applied]]) or an account based there.
